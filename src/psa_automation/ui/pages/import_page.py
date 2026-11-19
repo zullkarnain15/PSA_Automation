@@ -114,5 +114,5 @@ class ImportPage(ctk.CTkFrame):
         batch = batches[0]
         self.summary.configure(text=f"{batch['source_filename']} · {batch['valid_rows']} valid / {batch['invalid_rows']} invalid")
         rows = self.database.batch_rows(batch["id"], self.module)
-        self.table.replace([[item["source_row_number"], item["nik_masked"], item["normalized_data"].get("nama", "—"), item["status"], item["error_message"] or "Valid untuk modul"] for item in rows])
+        self.table.replace([[item["source_row_number"], item.get("nik_value") or item["normalized_data"].get("nik", "-"), item["normalized_data"].get("nama", "—"), item["status"], item["error_message"] or "Valid untuk modul"] for item in rows])
 

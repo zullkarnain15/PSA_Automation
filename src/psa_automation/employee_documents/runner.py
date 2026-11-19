@@ -85,12 +85,16 @@ class DocumentUploadRunner:
                 summary.failed += 1
                 current_nik = ""
             except Exception as exc:
+                status = "VERIFY_REQUIRED" if attachment_submitted else "FAILED"
                 self.database.finish_upload_part(
-                    part["id"], attempt, "VERIFY_REQUIRED", "UNEXPECTED_UPLOAD_ERROR", str(exc)
+                    part["id"], attempt, status, "UNEXPECTED_UPLOAD_ERROR", str(exc)
                 )
                 summary.processed += 1
-                summary.verify_required += 1
-                break
+                if attachment_submitted:
+                    summary.verify_required += 1
+                    break
+                summary.failed += 1
+                current_nik = ""
         if progress:
             progress(100, "Upload queue selesai.")
         return summary

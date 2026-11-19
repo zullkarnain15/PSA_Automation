@@ -59,5 +59,5 @@ class DashboardPage(ctk.CTkFrame):
         complete, total = self.database.batch_progress(batch["id"])
         self.progress.set(complete / total if total else 0)
         rows = self.database.batch_rows(batch["id"], limit=12)
-        self.table.replace([[item["source_row_number"], item["nik_masked"], item["normalized_data"].get("nama", "—"), item["module"], item["status"], item["error_message"] or "Siap diproses"] for item in rows])
+        self.table.replace([[item["source_row_number"], item.get("nik_value") or item["normalized_data"].get("nik", "-"), item["normalized_data"].get("nama", "—"), item["module"], item["status"], item["error_message"] or "Siap diproses"] for item in rows])
 

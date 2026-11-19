@@ -22,7 +22,7 @@ DOC_MENU_OPTIONS = (
     'a[href*="SAG_ATTCH_DOC"]',
     'a:text-is("Upload Employee Document Files")',
 )
-NIK_INPUT = '[id="SAG_LST_POSTN_EMPLID"]'
+NIK_INPUT = 'input[id="SAG_LST_POSTN_EMPLID"]'
 ADD_ATTACHMENT_OPTIONS = (
     '[id="HRS_CE_LNK_WRK_ATTACHADD$10$"]',
     'a[id^="HRS_CE_LNK_WRK_ATTACHADD$"]',
@@ -32,10 +32,7 @@ FILE_INPUT = 'input[type="file"][name="#ICOrigFileName"]'
 UPLOAD_BUTTON = '[id="Upload"]'
 SAVE_BUTTON = '[id="#ICSave"]'
 RETURN_SEARCH = '[id="#ICList"]'
-SAVE_CONFIRMATION_OPTIONS = (
-    '[id="SAVED_win0"]',
-    '[data-upload-save-verified="true"]',
-)
+ATTACHMENT_LINK = 'a[id^="ATTACHVIEW$"]'
 
 
 class EmployeeDocumentPeopleSoftAdapter(PlaywrightPeopleSoftAdapter):
@@ -67,12 +64,13 @@ class EmployeeDocumentPeopleSoftAdapter(PlaywrightPeopleSoftAdapter):
 
     def open_employee(self, nik: str) -> None:
         _scope, target, matched = self.waits.wait_for_any_visible_selector(
-            self.page, (NIK_INPUT, RETURN_SEARCH)
+            self.page, (RETURN_SEARCH, NIK_INPUT)
         )
         if matched == RETURN_SEARCH:
             target.click()
             self.waits.wait_until_stable(self.page)
-            _scope, target, _matched = self.waits.wait_for_any_visible_selector(self.page, (NIK_INPUT,))
+            self.errors.inspect(self.page)
+        _scope, target = self.waits.wait_for_editable_selector(self.page, NIK_INPUT)
         target.click()
         target.press("Control+A")
         target.press("Backspace")
@@ -99,40 +97,45 @@ class EmployeeDocumentPeopleSoftAdapter(PlaywrightPeopleSoftAdapter):
         self._wait_until_hidden(FILE_INPUT, timeout_seconds=15)
         self.waits.wait_until_stable(self.page)
         self.errors.inspect(self.page)
-        self.waits.wait_for_any_visible_selector(self.page, ADD_ATTACHMENT_OPTIONS)
-        if not self._page_contains_value(path.name):
+        if not self._wait_for_attachment(path.name, timeout_seconds=30):
             raise AutomationError(
                 "UPLOAD_RESULT_UNCERTAIN",
                 "Upload selesai tetapi nama attachment belum dapat diverifikasi.",
                 path.name,
             )
 
+    def _wait_for_attachment(self, filename: str, timeout_seconds: float) -> bool:
+        deadline = time.monotonic() + timeout_seconds
+        while time.monotonic() < deadline:
+            for scope in [self.page, *self.page.frames]:
+                try:
+                    links = scope.locator(ATTACHMENT_LINK)
+                    for index in range(links.count()):
+                        link = links.nth(index)
+                        if link.is_visible() and link.inner_text().strip() == filename:
+                            return True
+                except Exception:
+                    continue
+            self.page.wait_for_timeout(100)
+        return False
+
     def save_and_verify_attachment(self, filename: str) -> bool:
+        if not self._wait_for_attachment(filename, timeout_seconds=5):
+            raise AutomationError(
+                "ATTACHMENT_NOT_FOUND_BEFORE_SAVE",
+                "Attachment belum terlihat sehingga Save tidak dijalankan.",
+                filename,
+            )
         _scope, save, _selector = self.waits.wait_for_any_visible_selector(self.page, (SAVE_BUTTON,))
         if not save.is_enabled():
             raise AutomationError("SAVE_BUTTON_NOT_FOUND", "Tombol Save attachment tidak aktif.")
         self._dialog_error = None
         save.click()
-        save_confirmed = self._wait_for_visible(SAVE_CONFIRMATION_OPTIONS, timeout_seconds=12)
         self.waits.wait_until_stable(self.page)
         if self._dialog_error:
             raise AutomationError("PEOPLESOFT_SAVE_ERROR", "PeopleSoft menolak Save attachment.", self._dialog_error)
         self.errors.inspect(self.page, after_save=True)
-        return save_confirmed and self._page_contains_value(filename)
-
-    def _wait_for_visible(self, selectors: tuple[str, ...], timeout_seconds: float) -> bool:
-        deadline = time.monotonic() + timeout_seconds
-        while time.monotonic() < deadline:
-            for scope in [self.page, *self.page.frames]:
-                for selector in selectors:
-                    try:
-                        matches = scope.locator(selector)
-                        if any(matches.nth(index).is_visible() for index in range(matches.count())):
-                            return True
-                    except Exception:
-                        continue
-            self.page.wait_for_timeout(100)
-        return False
+        return True
 
     def _wait_until_hidden(self, selector: str, timeout_seconds: float) -> None:
         deadline = time.monotonic() + timeout_seconds

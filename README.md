@@ -20,7 +20,7 @@ Upload_Staging/2026/90000000001_EMPLOYEE SAMPLE/
 
 Mapping source, hash, part, ukuran, status, attempt, timestamp upload, serta error tersimpan di SQLite. Source dengan path dan SHA-256 yang sama direuse secara idempotent; source berubah mendapat nomor part baru. `SUCCESS` dilewati saat resume. Crash ketika status upload belum pasti dipulihkan sebagai `VERIFY_REQUIRED`, tidak ikut Retry Failed otomatis.
 
-Alur PeopleSoft menggunakan session/login yang sama: **Workforce Administration → Job Information → Upload Employee Document Files → NIK + Enter → Add Attachment → Upload → Save/Verify**. Saat berpindah NIK aplikasi memakai **Return to Search**. Edge ditutup setelah queue selesai. Keberhasilan Save memerlukan indikator Save PeopleSoft dan nama attachment; hasil yang tidak dapat dibuktikan menjadi `VERIFY_REQUIRED`.
+Alur PeopleSoft menggunakan session/login yang sama: **Workforce Administration → Job Information → Upload Employee Document Files → NIK + Enter → Add Attachment → Upload → Save**. Saat berpindah NIK aplikasi memakai **Return to Search**. Edge ditutup setelah queue selesai. Setelah Upload, aplikasi menunggu link dinamis `ATTACHVIEW$...` dengan nama file yang tepat. Jika link sudah muncul, aplikasi klik Save dan menganggap berhasil selama PeopleSoft tidak menampilkan error atau dialog penolakan; indikator `SAVED_win0` tidak diwajibkan.
 
 ## Instalasi dan menjalankan aplikasi
 
@@ -84,9 +84,9 @@ Saat startup, operasi lama `PROCESSING` dipulihkan menjadi `FAILED / INTERRUPTED
 
 ## History, Dashboard, export, dan screenshot
 
-Dashboard membaca SQLite nyata dan menampilkan file terakhir, seluruh status, serta progres terpisah kedua modul. History menggabungkan BPJS Kesehatan, BPJS Data IDN, dan Upload Document; seluruhnya dapat difilter menurut tanggal, module, status, dan NIK masked. Detail BPJS menampilkan source/existing/applied/verification dan field audit, sedangkan detail Upload Document menampilkan source, arsip, part, ukuran, status, error, serta attempt history.
+Dashboard membaca SQLite nyata dan menampilkan file terakhir, seluruh status, serta progres terpisah kedua modul. History menggabungkan BPJS Kesehatan, BPJS Data IDN, dan Upload Document; seluruhnya dapat difilter menurut tanggal, module, status, dan NIK penuh. Detail BPJS menampilkan source/existing/applied/verification dan field audit, sedangkan detail Upload Document menampilkan source, arsip, part, ukuran, status, error, serta attempt history.
 
-**EXPORT EXCEL** membuat `PSA_Automation_Result_YYYYMMDD_HHMMSS.xlsx` di folder report dengan sheet `Summary` dan `Results`. Export hanya memuat NIK masked dan tidak memuat credential, cookie, session token, KTP/KK lengkap, atau field sensitif lain.
+**EXPORT EXCEL** membuat `PSA_Automation_Result_YYYYMMDD_HHMMSS.xlsx` di folder report dengan sheet `Summary` dan `Results`. Export memuat NIK penuh sesuai kebutuhan operasional, tetapi tidak memuat credential, cookie, session token, KTP/KK lengkap, atau field sensitif lain.
 
 Screenshot kegagalan tersimpan di folder Settings (default `screenshots/`) dengan nama aman. Untuk kegagalan login, password field dikosongkan sebelum capture.
 

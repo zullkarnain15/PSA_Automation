@@ -77,7 +77,7 @@ class BPJSKesehatanPage(ctk.CTkFrame):
         self.status_label.pack(side="left")
         self.progress = ctk.CTkProgressBar(status, width=320, height=8, progress_color=COLORS["orange"])
         self.progress.set(0); self.progress.pack(side="right")
-        columns = [("id", "OP", 55), ("row", "BARIS", 60), ("nik", "NIK MASKED", 140), ("name", "NAMA", 170)]
+        columns = [("id", "OP", 55), ("row", "BARIS", 60), ("nik", "NIK", 140), ("name", "NAMA", 170)]
         if module == Module.BPJS_DATA_IDN: columns.append(("date", "EFF DATE", 100))
         columns += [("status", "STATUS", 110), ("attempt", "ATTEMPT", 70), ("error", "ERROR", 250), ("screenshot", "SCREENSHOT", 210)]
         self.table = DataTable(self, columns)
@@ -186,7 +186,7 @@ class BPJSKesehatanPage(ctk.CTkFrame):
         output = []
         for row in self.database.batch_rows(self.batch_id, self.module):
             data = row["normalized_data"]
-            item = [row["operation_id"], row["source_row_number"], row["nik_masked"], data.get("nama", "-")]
+            item = [row["operation_id"], row["source_row_number"], row.get("nik_value") or data.get("nik", "-"), data.get("nama", "-")]
             if self.module == Module.BPJS_DATA_IDN: item.append(data.get("effective_date", data.get("eff_date", "-")))
             item += [row["status"], row["attempt_count"], row["error_code"] or row["error_message"] or "-", row["screenshot_path"] or "-"]
             output.append(item)

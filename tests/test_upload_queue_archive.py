@@ -101,6 +101,27 @@ def test_crash_recovery_and_retry_safety(database: Database, tmp_path: Path) -> 
     assert Path(database.upload_queue(next_summary.batch_id)[0]["archive_path"]).name == "90000000001_002.pdf"
 
 
+def test_known_display_only_search_error_is_recovered_as_retryable(database: Database, tmp_path: Path) -> None:
+    root, archive = tmp_path / "2026", tmp_path / "archive"
+    make_source(root)
+    summary = DocumentPreparationService(database).prepare(root, archive, "PREPARE_ONLY")
+    part = database.upload_queue(summary.batch_id)[0]
+    attempt = database.start_upload_part(part["id"])
+    database.finish_upload_part(
+        part["id"],
+        attempt,
+        "VERIFY_REQUIRED",
+        "UNEXPECTED_UPLOAD_ERROR",
+        'Element is not an <input>; locator [id="SAG_LST_POSTN_EMPLID"] resolved to span',
+    )
+
+    assert database.recover_known_safe_upload_errors() == 1
+    recovered = database.upload_queue(summary.batch_id)[0]
+    assert recovered["status"] == "FAILED"
+    assert recovered["error_code"] == "EMPLOYEE_SEARCH_INPUT_ERROR"
+    assert database.retry_failed_uploads(summary.batch_id) == 1
+
+
 def test_scan_issues_are_persisted_for_reporting(database: Database, tmp_path: Path) -> None:
     root = tmp_path / "2026"
     invalid = root / "INVALID_FOLDER"
@@ -138,7 +159,7 @@ def test_upload_records_are_available_in_main_history(database: Database, tmp_pa
     part = next(row for row in rows if row["record_type"] == "UPLOAD_PART")
     assert part["module"] == "UPLOAD_DOCUMENT"
     assert part["status"] == "READY"
-    assert part["nik_masked"] != "90000000001"
+    assert part["nik_display"] == "90000000001"
     assert part["batch_id"] == summary.batch_id
     detail = database.upload_history_detail(part["record_type"], part["id"])
     assert detail and Path(detail["archive_path"]).name == "90000000001_001.pdf"

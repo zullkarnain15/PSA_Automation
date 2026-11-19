@@ -96,8 +96,8 @@ def test_fake_end_to_end_data_idn_and_export(database, workbook_factory, tmp_pat
     workbook = load_workbook(output, read_only=True)
     assert workbook.sheetnames == ["Summary", "Results"]
     results = list(workbook["Results"].values)
-    assert results[0][0:4] == ("batch_id", "source_row", "nik_masked", "nama")
-    assert results[1][2] != NIK
+    assert results[0][0:4] == ("batch_id", "source_row", "nik", "nama")
+    assert results[1][2] == NIK
     assert "password" not in " ".join(str(cell).casefold() for row in results for cell in row)
 
 

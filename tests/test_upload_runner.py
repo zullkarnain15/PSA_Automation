@@ -58,3 +58,17 @@ def test_save_error_after_attachment_is_always_verify_required(database, tmp_pat
     result = DocumentUploadRunner(database, SaveFailureAdapter()).run(batch)
     assert result.verify_required == 1
     assert database.upload_queue(batch)[0]["status"] == "VERIFY_REQUIRED"
+
+
+def test_unexpected_employee_search_error_before_upload_is_retryable(database, tmp_path: Path) -> None:
+    batch = prepared_batch(database, tmp_path)
+
+    class SearchFailureAdapter(FakeUploadAdapter):
+        def open_employee(self, nik):
+            raise RuntimeError("search input is display-only")
+
+    result = DocumentUploadRunner(database, SearchFailureAdapter()).run(batch)
+    assert result.failed == 1
+    assert result.verify_required == 0
+    assert database.upload_queue(batch)[0]["status"] == "FAILED"
+    assert database.retry_failed_uploads(batch) == 1

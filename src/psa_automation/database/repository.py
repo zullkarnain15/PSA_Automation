@@ -145,7 +145,7 @@ class Database:
         return dict(row) if row else None
 
     def batch_rows(self, batch_id: int, module: Module | None = None, limit: int = 500) -> list[dict[str, Any]]:
-        query = """SELECT r.id, r.source_row_number, r.nik_masked, r.normalized_data_json,
+        query = """SELECT r.id, r.source_row_number, r.nik_masked, r.nik_value, r.normalized_data_json,
                           o.id AS operation_id, o.module, o.status, o.attempt_count,
                           o.error_code, o.error_message, o.screenshot_path
                    FROM import_rows r JOIN operations o ON o.import_row_id=r.id
@@ -335,7 +335,7 @@ class Database:
         limit: int = 1000,
     ) -> list[dict[str, Any]]:
         query = """SELECT o.*, b.source_filename, b.imported_at, r.source_row_number,
-                          r.nik_masked, r.normalized_data_json
+                          r.nik_masked, r.nik_value, r.normalized_data_json
                    FROM operations o
                    JOIN import_batches b ON b.id=o.batch_id
                    JOIN import_rows r ON r.id=o.import_row_id
@@ -354,8 +354,8 @@ class Database:
             query += " AND o.status=?"
             params.append(status)
         if nik_masked:
-            query += " AND r.nik_masked LIKE ?"
-            params.append(f"%{nik_masked}%")
+            query += " AND (r.nik_value LIKE ? OR r.nik_masked LIKE ?)"
+            params.extend((f"%{nik_masked}%", f"%{nik_masked}%"))
         query += " ORDER BY o.id DESC LIMIT ?"
         params.append(limit)
         with self.connect() as connection:
@@ -369,7 +369,7 @@ class Database:
 
     def operation_detail(self, operation_id: int) -> dict[str, Any] | None:
         query = """SELECT o.*, b.source_filename, b.imported_at, r.source_row_number,
-                          r.nik_masked, r.normalized_data_json
+                          r.nik_masked, r.nik_value, r.normalized_data_json
                    FROM operations o
                    JOIN import_batches b ON b.id=o.batch_id
                    JOIN import_rows r ON r.id=o.import_row_id
@@ -401,8 +401,6 @@ class Database:
         limit: int = 1000,
     ) -> list[dict[str, Any]]:
         """Return BPJS and Upload Document activity in one normalized history feed."""
-        from psa_automation.services.masking import mask_identifier
-
         rows: list[dict[str, Any]] = []
         if module != "UPLOAD_DOCUMENT":
             bpjs = self.search_operations(
@@ -418,6 +416,7 @@ class Database:
                     "display_id": f"OP-{item['id']}",
                     "record_type": "BPJS",
                     "employee_name": item["normalized_data"].get("nama", "-"),
+                    "nik_display": item.get("nik_value") or item["normalized_data"].get("nik", "-"),
                     "row_or_part": item["source_row_number"],
                     "sort_at": item["started_at"] or item["imported_at"],
                 })
@@ -445,8 +444,7 @@ class Database:
             with self.connect() as connection:
                 parts = [dict(row) for row in connection.execute(query, params).fetchall()]
             for item in parts:
-                masked = mask_identifier(item["nik"])
-                if nik_masked and nik_masked.casefold() not in masked.casefold():
+                if nik_masked and nik_masked.casefold() not in item["nik"].casefold():
                     continue
                 rows.append({
                     **item,
@@ -455,7 +453,7 @@ class Database:
                     "record_type": "UPLOAD_PART",
                     "source_filename": Path(item["source_path"]).name,
                     "row_or_part": item["part_number"],
-                    "nik_masked": masked,
+                    "nik_display": item["nik"],
                     "module": "UPLOAD_DOCUMENT",
                     "screenshot_path": None,
                     "sort_at": item["started_at"] or item["batch_created_at"],
@@ -480,8 +478,7 @@ class Database:
                     dict(row) for row in connection.execute(issue_query, issue_params).fetchall()
                 ]
             for item in document_issues:
-                masked = mask_identifier(item["nik"])
-                if nik_masked and nik_masked.casefold() not in masked.casefold():
+                if nik_masked and nik_masked.casefold() not in item["nik"].casefold():
                     continue
                 rows.append({
                     **item,
@@ -490,7 +487,7 @@ class Database:
                     "record_type": "UPLOAD_DOCUMENT_ISSUE",
                     "source_filename": Path(item["source_path"]).name,
                     "row_or_part": "-",
-                    "nik_masked": masked,
+                    "nik_display": item["nik"],
                     "module": "UPLOAD_DOCUMENT",
                     "attempt_count": 0,
                     "started_at": item["created_at"],
@@ -519,7 +516,7 @@ class Database:
                         "record_type": "UPLOAD_SCAN_ISSUE",
                         "source_filename": Path(item["source_path"]).name,
                         "row_or_part": "-",
-                        "nik_masked": "-",
+                        "nik_display": "-",
                         "employee_name": "-",
                         "module": "UPLOAD_DOCUMENT",
                         "status": "NEEDS_REVIEW",
@@ -1018,4 +1015,40 @@ class Database:
                 (now,),
             )
             return int(cursor.rowcount)
+
+    def recover_known_safe_upload_errors(self) -> int:
+        """Make the known pre-upload display-only NIK error explicitly retryable."""
+        now = utc_now()
+        with self.transaction() as connection:
+            cursor = connection.execute(
+                """UPDATE document_parts
+                   SET status='FAILED', error_code='EMPLOYEE_SEARCH_INPUT_ERROR',
+                       error_message='Field pencarian NIK sebelumnya display-only; aman untuk Retry Failed.',
+                       updated_at=?
+                   WHERE status='VERIFY_REQUIRED'
+                     AND error_code='UNEXPECTED_UPLOAD_ERROR'
+                     AND instr(error_message, 'SAG_LST_POSTN_EMPLID') > 0
+                     AND instr(error_message, 'Element is not an <input>') > 0""",
+                (now,),
+            )
+            recovered = int(cursor.rowcount)
+            if recovered:
+                connection.execute(
+                    """UPDATE employee_documents SET status='FAILED', updated_at=?
+                       WHERE id IN (
+                           SELECT document_id FROM document_parts
+                           WHERE status='FAILED' AND error_code='EMPLOYEE_SEARCH_INPUT_ERROR'
+                       )""",
+                    (now,),
+                )
+                connection.execute(
+                    """UPDATE upload_batches SET status='READY', updated_at=?
+                       WHERE id IN (
+                           SELECT DISTINCT d.batch_id FROM employee_documents d
+                           JOIN document_parts p ON p.document_id=d.id
+                           WHERE p.status='FAILED' AND p.error_code='EMPLOYEE_SEARCH_INPUT_ERROR'
+                       )""",
+                    (now,),
+                )
+            return recovered
 

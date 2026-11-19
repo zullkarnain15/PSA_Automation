@@ -38,6 +38,7 @@ def create_application(
     configure_logging(paths.logs)
     database.recover_interrupted_operations()
     database.recover_interrupted_uploads()
+    database.recover_known_safe_upload_errors()
 
     def change_workspace(new_root: Path) -> Path:
         if workspace_service is None:

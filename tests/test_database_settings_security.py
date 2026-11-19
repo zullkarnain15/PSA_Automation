@@ -70,6 +70,9 @@ def test_dashboard_total_counts_operations_and_batch_progress(database: Database
     ).batch_id
     assert database.full_dashboard_stats()["TOTAL DATA"] == 2
     assert database.batch_progress(batch_id) == (0, 2)
+    assert database.batch_rows(batch_id)[0]["nik_value"] == VALID_ROW[0]
+    history = database.search_history(module=Module.BPJS_KESEHATAN.value)
+    assert history[0]["nik_display"] == VALID_ROW[0]
 
 
 def test_workspace_location_is_persisted_outside_workspace(tmp_path: Path) -> None:

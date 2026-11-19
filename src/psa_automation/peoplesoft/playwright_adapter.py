@@ -205,8 +205,12 @@ class PlaywrightPeopleSoftAdapter:
         try:
             _scope, button = self._visible_locator(CORRECT_HISTORY)
         except AutomationError as exc:
+            if self._data_idn_fields_are_editable():
+                return
             raise AutomationError("CORRECT_HISTORY_NOT_FOUND", "Tombol Correct History tidak ditemukan.", str(exc)) from exc
         if not button.is_enabled():
+            if self._data_idn_fields_are_editable():
+                return
             raise AutomationError("CORRECT_HISTORY_NOT_FOUND", "Tombol Correct History tidak aktif.")
         self._accept_next_dialog = True
         button.click()
@@ -214,6 +218,16 @@ class PlaywrightPeopleSoftAdapter:
         self._accept_next_dialog = False
         for selector in DATA_IDN_FIELD_SELECTORS.values():
             self.waits.wait_for_editable_selector(self.page, selector)
+
+    def _data_idn_fields_are_editable(self) -> bool:
+        for selector in DATA_IDN_FIELD_SELECTORS.values():
+            try:
+                _scope, field = self._visible_locator(selector)
+            except AutomationError:
+                return False
+            if not field.is_editable():
+                return False
+        return True
 
     def read_data_idn_values(self) -> dict[str, str]:
         values: dict[str, str] = {}

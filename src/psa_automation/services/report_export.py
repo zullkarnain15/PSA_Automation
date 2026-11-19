@@ -41,14 +41,14 @@ class ReportExportService:
             ])
         results = workbook.create_sheet("Results")
         result_headers = [
-            "batch_id", "source_row", "nik_masked", "nama", "module", "status",
+            "batch_id", "source_row", "nik", "nama", "module", "status",
             "attempt_count", "effective_date", "processed_at", "error_code", "error_message",
         ]
         results.append(result_headers)
         for row in rows:
             normalized = row["normalized_data"]
             results.append([
-                row["batch_id"], row["source_row_number"], row["nik_masked"], normalized.get("nama", ""),
+                row["batch_id"], row["source_row_number"], row.get("nik_value") or normalized.get("nik", ""), normalized.get("nama", ""),
                 row["module"], row["status"], row["attempt_count"], normalized.get("effective_date", ""),
                 row["finished_at"] or "", row["error_code"] or "", row["error_message"] or "",
             ])

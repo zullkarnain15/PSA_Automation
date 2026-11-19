@@ -218,6 +218,7 @@
       const saved = document.querySelector('[id="SAVED_win0"]');
       const productionLike = new URLSearchParams(window.location.search).has("production");
       let lastNik = "";
+      let correctHistoryActive = false;
 
       const ids = {
         global: "fldra_HC_GLOBAL_PAYROLL",
@@ -370,31 +371,34 @@
         content.innerHTML = `
           <div class="notice">Employee ditemukan: <strong>00001234567</strong>. Klik Correct History sebelum mengubah data.</div>
           ${productionLike ? '<button type="button" id="#ICCorrection" hidden aria-hidden="true">CORRECT HISTORY</button>' : ''}
-          <div class="actions"><button type="button" id="#ICCorrection" class="button">CORRECT HISTORY</button></div>
+          <div class="actions"><button type="button" id="#ICCorrection" class="button" ${correctHistoryActive ? "disabled" : ""}>CORRECT HISTORY</button></div>
           <div class="form-grid">
-            <div class="field"><label for="SAG_BPJS_EE_SAG_KODE_HUBKEL$0">HUBUNGAN KELUARGA</label><select id="SAG_BPJS_EE_SAG_KODE_HUBKEL$0" disabled><option value=""></option><option value="1">Karyawan/ti</option><option value="2">Pasangan</option></select></div>
-            <div class="field"><label for="SAG_BPJS_EE_SAG_BPJS_EE_ID$0">NOMOR REGISTRASI BPJS</label><input id="SAG_BPJS_EE_SAG_BPJS_EE_ID$0" readonly></div>
-            <div class="field"><label for="SAG_BPJS_PYE_EFF_STATUS$0">STATUS DATA IDN</label><select id="SAG_BPJS_PYE_EFF_STATUS$0" disabled><option value=""></option><option value="A">Active</option><option value="I">Inactive</option></select></div>
-            <div class="field"><label for="SAG_BPJS_PYE_EFFDT$0">EFFECTIVE DATE</label><input id="SAG_BPJS_PYE_EFFDT$0" readonly placeholder="MM/DD/YYYY"></div>
-            <div class="field"><label for="SAG_BPJS_PYE_SAG_KLS_RWT$0">KELAS RAWAT</label><select id="SAG_BPJS_PYE_SAG_KLS_RWT$0" disabled><option value=""></option><option value="1">Kelas I</option><option value="2">Kelas II</option><option value="3">Kelas III</option></select></div>
-            <div class="field"><label for="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0">BPJS NUMBER</label><input id="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0" readonly></div>
+            <div class="field"><label for="SAG_BPJS_EE_SAG_KODE_HUBKEL$0">HUBUNGAN KELUARGA</label><select id="SAG_BPJS_EE_SAG_KODE_HUBKEL$0"><option value=""></option><option value="1">Karyawan/ti</option><option value="2">Pasangan</option></select></div>
+            <div class="field"><label for="SAG_BPJS_EE_SAG_BPJS_EE_ID$0">NOMOR REGISTRASI BPJS</label><input id="SAG_BPJS_EE_SAG_BPJS_EE_ID$0"></div>
+            <div class="field"><label for="SAG_BPJS_PYE_EFF_STATUS$0">STATUS DATA IDN</label><select id="SAG_BPJS_PYE_EFF_STATUS$0"><option value=""></option><option value="A">Active</option><option value="I">Inactive</option></select></div>
+            <div class="field"><label for="SAG_BPJS_PYE_EFFDT$0">EFFECTIVE DATE</label><input id="SAG_BPJS_PYE_EFFDT$0" placeholder="MM/DD/YYYY"></div>
+            <div class="field"><label for="SAG_BPJS_PYE_SAG_KLS_RWT$0">KELAS RAWAT</label><select id="SAG_BPJS_PYE_SAG_KLS_RWT$0"><option value=""></option><option value="1">Kelas I</option><option value="2">Kelas II</option><option value="3">Kelas III</option></select></div>
+            <div class="field"><label for="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0">BPJS NUMBER</label><input id="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0"></div>
           </div>
           ${productionLike ? '<button type="button" id="#ICSave" hidden aria-hidden="true">SAVE</button>' : ''}
           ${productionLike ? '<button type="button" id="#ICList" hidden aria-hidden="true">RETURN TO SEARCH</button>' : ''}
           <div class="actions">
-            <button type="button" id="#ICSave" class="button secondary" disabled>SAVE</button>
+            <button type="button" id="#ICSave" class="button secondary" ${correctHistoryActive ? "" : "disabled"}>SAVE</button>
             <button type="button" id="#ICList" class="button">RETURN TO SEARCH</button>
           </div>`;
 
         content.querySelector('[id="#ICList"]:not([hidden])').addEventListener("click", renderIdnSearch);
 
-        content.querySelector('[id="#ICCorrection"]:not([hidden])').addEventListener("click", () => {
+        const correction = content.querySelector('[id="#ICCorrection"]:not([hidden])');
+        correction.addEventListener("click", () => {
           if (!window.confirm("Enable Correct History for this employee?")) return;
+          correctHistoryActive = true;
           content.querySelectorAll("input[readonly]").forEach(field => field.readOnly = false);
           content.querySelectorAll("select:disabled").forEach(field => field.disabled = false);
           content.querySelectorAll('[id="#ICSave"]:not([hidden])').forEach(button => button.disabled = false);
           bindSave(false);
         });
+        if (correctHistoryActive) bindSave(false);
       }
 
       function bindSave(showConfirmation) {

@@ -63,7 +63,7 @@ class HistoryPage(ctk.CTkFrame):
         self.calendar_button.pack(side="left", padx=(4, 0))
 
         for key, label, hint, width in (
-            ("nik", "NIK MASKED", "Cari NIK", 120),
+            ("nik", "NIK", "Cari NIK", 120),
         ):
             field = ctk.CTkFrame(filters, fg_color="transparent")
             field.pack(side="left", padx=(0, 6))
@@ -92,7 +92,7 @@ class HistoryPage(ctk.CTkFrame):
         secondary_button(filters, "EXPORT EXCEL", self.export, width=120).pack(side="right", padx=3)
         self.summary = ctk.CTkLabel(filters, text="0 operasi", text_color=COLORS["muted"], font=(FONT_FAMILY, 10))
         self.summary.pack(side="right", padx=12)
-        self.table = DataTable(self, [("id", "ID", 70), ("file", "SOURCE FILE", 170), ("row", "ROW / PART", 75), ("nik", "NIK MASKED", 135), ("name", "NAMA", 160), ("module", "MODULE", 145), ("status", "STATUS", 125), ("attempt", "ATTEMPT", 65), ("started", "STARTED", 150), ("finished", "FINISHED", 150), ("code", "ERROR CODE", 150), ("message", "ERROR MESSAGE", 220), ("screenshot", "SCREENSHOT", 210)])
+        self.table = DataTable(self, [("id", "ID", 70), ("file", "SOURCE FILE", 170), ("row", "ROW / PART", 75), ("nik", "NIK", 135), ("name", "NAMA", 160), ("module", "MODULE", 145), ("status", "STATUS", 125), ("attempt", "ATTEMPT", 65), ("started", "STARTED", 150), ("finished", "FINISHED", 150), ("code", "ERROR CODE", 150), ("message", "ERROR MESSAGE", 220), ("screenshot", "SCREENSHOT", 210)])
         self.table.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, SPACING["lg"]))
         self.table.tree.bind("<Double-1>", lambda _event: self.open_detail())
         self.rows: list[dict[str, Any]] = []
@@ -129,7 +129,7 @@ class HistoryPage(ctk.CTkFrame):
             nik_masked=self.variables["nik"].get().strip(),
         )
         self.summary.configure(text=f"{len(self.rows)} operasi")
-        self.table.replace([[r["display_id"], r["source_filename"], r["row_or_part"], r["nik_masked"], r["employee_name"], r["module"], r["status"], r["attempt_count"], r["started_at"] or "-", r["finished_at"] or "-", r["error_code"] or "-", r["error_message"] or "-", r["screenshot_path"] or "-"] for r in self.rows])
+        self.table.replace([[r["display_id"], r["source_filename"], r["row_or_part"], r["nik_display"], r["employee_name"], r["module"], r["status"], r["attempt_count"], r["started_at"] or "-", r["finished_at"] or "-", r["error_code"] or "-", r["error_message"] or "-", r["screenshot_path"] or "-"] for r in self.rows])
 
     def _selected(self) -> dict[str, Any] | None:
         selected = self.table.tree.selection()
@@ -191,7 +191,7 @@ class HistoryPage(ctk.CTkFrame):
             f"UPLOAD_DOCUMENT - {chosen['status']}",
         ).pack(fill="x", padx=SPACING["lg"], pady=SPACING["lg"])
         payload = dict(detail)
-        payload["nik"] = chosen["nik_masked"]
+        payload["nik"] = chosen["nik_display"]
         attempts = payload.pop("attempt_history", [])
         box = ctk.CTkTextbox(dialog, height=330, font=("Consolas", 10))
         box.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, 8))
