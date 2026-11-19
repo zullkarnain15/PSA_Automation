@@ -1,0 +1,181 @@
+MIGRATIONS: list[tuple[int, str]] = [
+    (
+        1,
+        """
+        CREATE TABLE IF NOT EXISTS schema_version (
+            version INTEGER PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS import_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_path TEXT NOT NULL,
+            source_filename TEXT NOT NULL,
+            source_sha256 TEXT NOT NULL,
+            sheet_name TEXT NOT NULL,
+            header_row INTEGER NOT NULL,
+            selected_module TEXT NOT NULL,
+            total_rows INTEGER NOT NULL DEFAULT 0,
+            valid_rows INTEGER NOT NULL DEFAULT 0,
+            invalid_rows INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL,
+            imported_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS import_rows (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+            source_row_number INTEGER NOT NULL,
+            nik_masked TEXT NOT NULL,
+            nik_value TEXT,
+            raw_data_json TEXT NOT NULL,
+            normalized_data_json TEXT NOT NULL,
+            validation_result_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE(batch_id, source_row_number)
+        );
+        CREATE TABLE IF NOT EXISTS operations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES import_batches(id) ON DELETE CASCADE,
+            import_row_id INTEGER NOT NULL REFERENCES import_rows(id) ON DELETE CASCADE,
+            module TEXT NOT NULL,
+            status TEXT NOT NULL,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT,
+            finished_at TEXT,
+            error_code TEXT,
+            error_message TEXT,
+            existing_values_json TEXT,
+            applied_values_json TEXT,
+            UNIQUE(import_row_id, module)
+        );
+        CREATE TABLE IF NOT EXISTS field_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
+            field_name TEXT NOT NULL,
+            source_value TEXT,
+            existing_value TEXT,
+            applied_value TEXT,
+            verification_value TEXT,
+            result TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_import_rows_batch ON import_rows(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_operations_status ON operations(status);
+        """,
+    ),
+    (
+        2,
+        """
+        ALTER TABLE operations ADD COLUMN verification_values_json TEXT;
+        ALTER TABLE operations ADD COLUMN screenshot_path TEXT;
+        CREATE TABLE IF NOT EXISTS operation_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            operation_id INTEGER NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
+            attempt_number INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            finished_at TEXT,
+            error_code TEXT,
+            error_message TEXT,
+            screenshot_path TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(operation_id, attempt_number)
+        );
+        CREATE INDEX IF NOT EXISTS idx_operation_attempts_operation ON operation_attempts(operation_id);
+        """,
+    ),
+    (
+        3,
+        """
+        ALTER TABLE operations ADD COLUMN session_recovered INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE operations ADD COLUMN cancelled_at TEXT;
+        """,
+    ),
+    (
+        4,
+        """
+        CREATE TABLE IF NOT EXISTS upload_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_root TEXT NOT NULL,
+            archive_root TEXT NOT NULL,
+            processing_mode TEXT NOT NULL,
+            status TEXT NOT NULL,
+            total_employees INTEGER NOT NULL DEFAULT 0,
+            total_sources INTEGER NOT NULL DEFAULT 0,
+            total_parts INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS employee_documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES upload_batches(id) ON DELETE CASCADE,
+            nik TEXT NOT NULL,
+            employee_name TEXT NOT NULL,
+            employee_folder TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            source_sha256 TEXT NOT NULL,
+            source_size INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            reused_from_document_id INTEGER REFERENCES employee_documents(id),
+            error_code TEXT,
+            error_message TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(batch_id, source_path)
+        );
+        CREATE TABLE IF NOT EXISTS document_parts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            document_id INTEGER NOT NULL REFERENCES employee_documents(id) ON DELETE CASCADE,
+            nik TEXT NOT NULL,
+            part_number INTEGER NOT NULL,
+            archive_path TEXT NOT NULL,
+            file_size INTEGER NOT NULL,
+            page_from INTEGER NOT NULL,
+            page_to INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            uploaded_at TEXT,
+            error_code TEXT,
+            error_message TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(document_id, part_number)
+        );
+        CREATE TABLE IF NOT EXISTS upload_attempts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            part_id INTEGER NOT NULL REFERENCES document_parts(id) ON DELETE CASCADE,
+            attempt_number INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            finished_at TEXT,
+            error_code TEXT,
+            error_message TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE(part_id, attempt_number)
+        );
+        CREATE INDEX IF NOT EXISTS idx_upload_documents_hash ON employee_documents(source_path, source_sha256);
+        CREATE INDEX IF NOT EXISTS idx_document_parts_status ON document_parts(status);
+        CREATE INDEX IF NOT EXISTS idx_document_parts_nik_number ON document_parts(nik, part_number);
+        """,
+    ),
+    (
+        5,
+        """
+        CREATE TABLE IF NOT EXISTS upload_scan_issues (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES upload_batches(id) ON DELETE CASCADE,
+            issue_code TEXT NOT NULL,
+            source_path TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_upload_scan_issues_batch
+            ON upload_scan_issues(batch_id);
+        """,
+    ),
+]
+

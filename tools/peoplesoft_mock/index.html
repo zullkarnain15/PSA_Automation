@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PSA PeopleSoft Mock Portal</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #071d49;
+      --blue: #1e40af;
+      --blue-hover: #1e3a8a;
+      --blue-soft: #eaf2ff;
+      --orange: #d97706;
+      --yellow: #f4c430;
+      --background: #f4f7fb;
+      --surface: #ffffff;
+      --border: #cbd5e1;
+      --text: #10223e;
+      --muted: #52657c;
+      --success: #137a4b;
+      --danger: #b42318;
+      --focus: #f4c430;
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--background); color: var(--text); }
+    button, input, select { font: inherit; }
+    button, a { cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+
+    .topbar {
+      min-height: 76px;
+      padding: 14px clamp(20px, 4vw, 56px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      background: var(--navy);
+      color: var(--surface);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 44px; height: 44px; border: 3px solid var(--orange); border-radius: 50%;
+      display: grid; place-items: center; font-size: 19px; font-weight: 800;
+    }
+    .brand strong { display: block; font-size: 18px; letter-spacing: .02em; }
+    .brand small { color: #d8e3f6; }
+    .test-badge {
+      padding: 8px 12px; border: 1px solid #6880aa; border-radius: 999px;
+      color: var(--yellow); font-size: 12px; font-weight: 800;
+    }
+
+    main { width: min(1180px, calc(100% - 32px)); margin: 28px auto 48px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(7, 29, 73, .08);
+    }
+    .login-card { width: min(460px, 100%); margin: 60px auto; padding: 30px; }
+    h1, h2, h3 { color: var(--navy); margin-top: 0; }
+    h1 { font-size: clamp(24px, 4vw, 32px); margin-bottom: 8px; }
+    h2 { font-size: 21px; }
+    p { line-height: 1.55; }
+    .muted { color: var(--muted); }
+    .field { display: grid; gap: 7px; margin-top: 18px; }
+    label { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+    input, select {
+      width: 100%; min-height: 44px; padding: 10px 12px;
+      border: 1px solid #9aabc2; border-radius: 8px; color: var(--text); background: var(--surface);
+    }
+    input:read-only, select:disabled { background: #eef2f7; color: #65758b; cursor: not-allowed; }
+    .button {
+      min-height: 44px; padding: 10px 18px; border: 0; border-radius: 8px;
+      background: var(--blue); color: #fff; font-weight: 800;
+      transition: background-color 160ms ease, box-shadow 160ms ease;
+    }
+    .button:hover { background: var(--blue-hover); }
+    .button.secondary { background: var(--orange); color: #17213a; }
+    .button.secondary:hover { background: #b45309; color: #fff; }
+    .button.full { width: 100%; margin-top: 22px; }
+    .button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .error { min-height: 22px; margin: 12px 0 0; color: var(--danger); font-weight: 700; }
+
+    .portal-layout { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
+    .sidebar { padding: 18px; align-self: start; }
+    .sidebar h2 { margin-bottom: 6px; }
+    .menu-stack { display: grid; gap: 8px; margin-top: 18px; }
+    .menu-item, .component-link {
+      display: block; width: 100%; min-height: 44px; padding: 11px 12px;
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      color: var(--navy); text-align: left; text-decoration: none; font-weight: 750;
+    }
+    .menu-item:hover, .component-link:hover { background: var(--blue-soft); border-color: #7c99cf; }
+    .menu-item::before { content: "›"; margin-right: 8px; color: var(--orange); font-weight: 900; }
+    .component-link { color: var(--blue); }
+    .component-link::before { content: "•"; margin-right: 8px; color: var(--orange); }
+
+    .workspace { min-height: 570px; padding: clamp(20px, 4vw, 34px); }
+    .workspace-header {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border);
+    }
+    .ready {
+      padding: 7px 10px; border-radius: 999px; background: #e4f4ec;
+      color: var(--success); font-size: 12px; font-weight: 800;
+    }
+    .search-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 24px; }
+    .search-row .button { align-self: end; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .form-grid .field { margin-top: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    .notice {
+      margin-top: 18px; padding: 12px 14px; border-left: 4px solid var(--blue);
+      background: var(--blue-soft); border-radius: 7px; color: var(--navy);
+    }
+    .saved {
+      position: fixed; right: 24px; bottom: 24px; padding: 12px 18px;
+      border-radius: 8px; background: var(--success); color: #fff; font-weight: 800;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+    }
+    .wait {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      background: rgba(7, 29, 73, .35); color: #fff; font-weight: 800;
+    }
+    .confirmation {
+      position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center;
+      background: rgba(7, 29, 73, .45);
+    }
+    .confirmation-box {
+      width: min(390px, calc(100% - 32px)); padding: 24px; border-radius: 12px;
+      background: #fff; border: 1px solid var(--border); text-align: center;
+      box-shadow: 0 18px 46px rgba(7, 29, 73, .25);
+    }
+
+    @media (max-width: 820px) {
+      .portal-layout { grid-template-columns: 1fr; }
+      .workspace { min-height: 0; }
+    }
+    @media (max-width: 560px) {
+      .topbar { align-items: flex-start; }
+      .brand small { display: none; }
+      .form-grid, .search-row { grid-template-columns: 1fr; }
+      .test-badge { white-space: nowrap; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">PSA</div>
+      <div><strong>PeopleSoft Mock Portal</strong><small>Personnel System Assistant</small></div>
+    </div>
+    <div class="test-badge">LOCAL TEST ONLY</div>
+  </header>
+
+  <main>
+    <section id="login-view" class="card login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Login PeopleSoft</h1>
+      <p class="muted">Portal lokal untuk menguji urutan Playwright tanpa mengakses data production.</p>
+      <form id="login-form" name="login" novalidate>
+        <div class="field">
+          <label for="userid">USERNAME</label>
+          <input type="text" class="pslogineditbox" id="userid" name="userid" value="mock_user" placeholder="username" autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="pwd">PASSWORD</label>
+          <input type="password" class="pslogineditbox" id="pwd" name="pwd" placeholder="password" autocomplete="current-password">
+        </div>
+        <button type="submit" name="submit" class="button full login-button">LOGIN</button>
+        <p id="login-error" class="error" role="alert" aria-live="polite"></p>
+      </form>
+      <p class="muted"><small>Password mock: <strong>test123</strong>. Jangan gunakan password production.</small></p>
+    </section>
+
+    <section id="portal-view" class="portal-layout" hidden>
+      <aside class="card sidebar" aria-label="Navigasi PeopleSoft">
+        <h2>Navigator</h2>
+        <p class="muted">Ikuti menu secara berurutan.</p>
+        <nav id="menu-stack" class="menu-stack"></nav>
+      </aside>
+      <section class="card workspace" aria-live="polite">
+        <div class="workspace-header">
+          <div>
+            <h1 id="page-title">Selamat datang</h1>
+            <p id="page-subtitle" class="muted">Pilih menu Global Payroll untuk memulai simulasi.</p>
+          </div>
+          <span id="portal-ready" class="ready">PORTAL READY</span>
+        </div>
+        <div id="component-content">
+          <div class="notice">Mock ini menggunakan selector yang sama dengan adapter PSA.</div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="WAIT_win0" class="wait" aria-label="Processing" hidden>Processing…</div>
+  <div id="SAVED_win0" class="saved" role="status" hidden>Saved successfully</div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const loginView = document.querySelector("#login-view");
+      const portalView = document.querySelector("#portal-view");
+      const menuStack = document.querySelector("#menu-stack");
+      const content = document.querySelector("#component-content");
+      const title = document.querySelector("#page-title");
+      const subtitle = document.querySelector("#page-subtitle");
+      const waitOverlay = document.querySelector("#WAIT_win0");
+      const saved = document.querySelector('[id="SAVED_win0"]');
+      const productionLike = new URLSearchParams(window.location.search).has("production");
+      let lastNik = "";
+
+      const ids = {
+        global: "fldra_HC_GLOBAL_PAYROLL",
+        payee: "fldra_HC_GP_PAYEE_DATA",
+        social: "fldra_HC_GPCE_SOC_SEC"
+      };
+
+      function setBusy(busy) { waitOverlay.hidden = !busy; }
+
+      function ensureButton(id, label, handler) {
+        if (document.getElementById(id)) return;
+        if (productionLike && menuStack.querySelector(`[data-menu="${id}"]`)) return;
+        const productionUrls = {
+          fldra_HC_GLOBAL_PAYROLL: "https://peoplesoft.example.invalid/psp/DEMO/EMPLOYEE/HRMS/s/WEBLIB_PTPP_SC.HOMEPAGE.FieldFormula.IScript_AppHP?pt_fname=HC_GLOBAL_PAYROLL&FolderPath=PORTAL_ROOT_OBJECT.HC_GLOBAL_PAYROLL&IsFolder=true",
+          fldra_HC_GP_PAYEE_DATA: "https://peoplesoft.example.invalid/psp/DEMO/EMPLOYEE/HRMS/s/WEBLIB_PTPP_SC.HOMEPAGE.FieldFormula.IScript_AppHP?pt_fname=HC_GP_PAYEE_DATA&FolderPath=PORTAL_ROOT_OBJECT.HC_GLOBAL_PAYROLL.HC_GP_PAYEE_DATA&IsFolder=true",
+          fldra_HC_GPCE_SOC_SEC: "https://peoplesoft.example.invalid/psp/DEMO/EMPLOYEE/HRMS/s/WEBLIB_PTPP_SC.HOMEPAGE.FieldFormula.IScript_AppHP?pt_fname=HC_GPCE_SOC_SEC&FolderPath=PORTAL_ROOT_OBJECT.HC_GLOBAL_PAYROLL.HC_GP_PAYEE_DATA.HC_GPCE_SOC_SEC&IsFolder=true"
+        };
+        const button = document.createElement(productionLike ? "a" : "button");
+        if (productionLike) {
+          const hiddenDuplicate = document.createElement("a");
+          hiddenDuplicate.href = productionUrls[id];
+          hiddenDuplicate.hidden = true;
+          hiddenDuplicate.textContent = label;
+          hiddenDuplicate.setAttribute("aria-hidden", "true");
+          menuStack.appendChild(hiddenDuplicate);
+          button.href = productionUrls[id];
+          button.dataset.menu = id;
+        } else {
+          button.type = "button";
+          button.id = id;
+        }
+        button.className = "menu-item";
+        button.textContent = label;
+        button.addEventListener("click", event => { event.preventDefault(); handler(); });
+        menuStack.appendChild(button);
+      }
+
+      function showComponents() {
+        if (document.querySelector('a[href*="SAG_BPJS_ADM"]')) return;
+        const health = document.createElement("a");
+        health.href = "#SAG_BPJS_ADM";
+        health.className = "component-link";
+        health.textContent = "BPJS Kesehatan on Behalf Admin";
+        health.addEventListener("click", event => { event.preventDefault(); renderHealthSearch(); });
+        menuStack.appendChild(health);
+
+        const idn = document.createElement("a");
+        idn.href = "#SAG_BPJS_PYE";
+        idn.className = "component-link";
+        idn.textContent = "Maintain BPJS Data IDN";
+        idn.addEventListener("click", event => { event.preventDefault(); renderIdnSearch(); });
+        menuStack.appendChild(idn);
+      }
+
+      document.querySelector("#login-form").addEventListener("submit", event => {
+        event.preventDefault();
+        const username = document.querySelector("#userid").value.trim();
+        const password = document.querySelector("#pwd").value;
+        const error = document.querySelector("#login-error");
+        if (!username || password !== "test123") {
+          error.textContent = "Invalid password or invalid user";
+          return;
+        }
+        error.textContent = "";
+        loginView.hidden = true;
+        portalView.hidden = false;
+        ensureButton(ids.global, "Global Payroll & Absence Mgmt", () => {
+          ensureButton(ids.payee, "Payee Data", () => {
+            ensureButton(ids.social, "Social Security / Insurance", showComponents);
+          });
+        });
+      });
+
+      function searchTemplate(employeeId, heading, helper) {
+        title.textContent = heading;
+        subtitle.textContent = helper;
+        content.innerHTML = `
+          <div class="search-row">
+            <div class="field">
+              <label for="${employeeId}">EMPLOYEE ID / NIK</label>
+              <input id="${employeeId}" inputmode="numeric" autocomplete="off" value="${lastNik}" placeholder="Contoh: 00001234567">
+            </div>
+            <button type="button" ${productionLike ? 'id="DERIVED_SSS_SCR_SSS_SEARCH_BTN" aria-label="Search"' : 'id="#ICSearch"'} data-action="search" class="button">SEARCH</button>
+          </div>
+          <p id="search-error" class="error" role="alert" aria-live="polite"></p>`;
+      }
+
+      function bindEnterSearch(employeeId, onSuccess) {
+        document.getElementById(employeeId).addEventListener("keydown", event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          if (validateNik(employeeId)) onSuccess();
+        });
+      }
+
+      function validateNik(employeeId) {
+        const value = document.getElementById(employeeId).value.trim();
+        if (!/^\d{1,11}$/.test(value)) {
+          document.querySelector("#search-error").textContent = "Employee tidak ditemukan. Gunakan NIK 00001234567.";
+          return false;
+        }
+        lastNik = value;
+        return true;
+      }
+
+      function renderHealthSearch() {
+        searchTemplate("EMPLMT_SRCH_GBL_EMPLID", "BPJS Kesehatan on Behalf Admin", "Cari employee lalu lengkapi data BPJS Kesehatan.");
+        bindEnterSearch("EMPLMT_SRCH_GBL_EMPLID", renderHealthForm);
+        document.querySelector('[data-action="search"]').addEventListener("click", () => {
+          if (!validateNik("EMPLMT_SRCH_GBL_EMPLID")) return;
+          renderHealthForm();
+        });
+      }
+
+      function renderHealthForm() {
+        const existing = productionLike ? {
+          noKk: "9999999999999999", noKtp: "8888888888888888",
+          nama: "Data Lama", status: "1"
+        } : { noKk: "", noKtp: "", nama: "", status: "" };
+        content.innerHTML = `
+          <div class="notice">Employee ditemukan: <strong>00001234567</strong></div>
+          <div class="form-grid">
+            <div class="field"><label for="SAG_BPJS_SAG_NO_KK_BPJS$0">NO. KK</label><input id="SAG_BPJS_SAG_NO_KK_BPJS$0" value="${existing.noKk}"></div>
+            <div class="field"><label for="SAG_BPJS_SAG_NO_KTP$0">NO. KTP</label><input id="SAG_BPJS_SAG_NO_KTP$0" value="${existing.noKtp}"></div>
+            <div class="field"><label for="SAG_BPJS_FULL_NAME$0">NAMA</label><input id="SAG_BPJS_FULL_NAME$0" value="${existing.nama}"></div>
+            <div class="field">
+              <label for="SAG_BPJS_SAG_KODE_HUBKEL$0">STATUS PESERTA</label>
+              <select id="SAG_BPJS_SAG_KODE_HUBKEL$0"><option value="">Pilih</option><option value="1" ${existing.status === "1" ? "selected" : ""}>Karyawan/ti</option></select>
+            </div>
+          </div>
+          ${productionLike ? '<button type="button" id="#ICList" hidden aria-hidden="true">RETURN TO SEARCH</button>' : ''}
+          <div class="actions">
+            <button type="button" id="#ICSave" class="button secondary">SAVE</button>
+            <button type="button" id="#ICList" class="button">RETURN TO SEARCH</button>
+          </div>`;
+        bindSave(true);
+        content.querySelector('[id="#ICList"]:not([hidden])').addEventListener("click", renderHealthSearch);
+      }
+
+      function renderIdnSearch() {
+        searchTemplate("SAG_BPJS_SRCH_EMPLID", "Maintain BPJS Data IDN", "Cari employee, aktifkan Correct History, lalu lengkapi Data IDN.");
+        bindEnterSearch("SAG_BPJS_SRCH_EMPLID", renderIdnForm);
+        document.querySelector('[data-action="search"]').addEventListener("click", () => {
+          if (!validateNik("SAG_BPJS_SRCH_EMPLID")) return;
+          renderIdnForm();
+        });
+      }
+
+      function renderIdnForm() {
+        content.innerHTML = `
+          <div class="notice">Employee ditemukan: <strong>00001234567</strong>. Klik Correct History sebelum mengubah data.</div>
+          ${productionLike ? '<button type="button" id="#ICCorrection" hidden aria-hidden="true">CORRECT HISTORY</button>' : ''}
+          <div class="actions"><button type="button" id="#ICCorrection" class="button">CORRECT HISTORY</button></div>
+          <div class="form-grid">
+            <div class="field"><label for="SAG_BPJS_EE_SAG_KODE_HUBKEL$0">HUBUNGAN KELUARGA</label><select id="SAG_BPJS_EE_SAG_KODE_HUBKEL$0" disabled><option value=""></option><option value="1">Karyawan/ti</option><option value="2">Pasangan</option></select></div>
+            <div class="field"><label for="SAG_BPJS_EE_SAG_BPJS_EE_ID$0">NOMOR REGISTRASI BPJS</label><input id="SAG_BPJS_EE_SAG_BPJS_EE_ID$0" readonly></div>
+            <div class="field"><label for="SAG_BPJS_PYE_EFF_STATUS$0">STATUS DATA IDN</label><select id="SAG_BPJS_PYE_EFF_STATUS$0" disabled><option value=""></option><option value="A">Active</option><option value="I">Inactive</option></select></div>
+            <div class="field"><label for="SAG_BPJS_PYE_EFFDT$0">EFFECTIVE DATE</label><input id="SAG_BPJS_PYE_EFFDT$0" readonly placeholder="MM/DD/YYYY"></div>
+            <div class="field"><label for="SAG_BPJS_PYE_SAG_KLS_RWT$0">KELAS RAWAT</label><select id="SAG_BPJS_PYE_SAG_KLS_RWT$0" disabled><option value=""></option><option value="1">Kelas I</option><option value="2">Kelas II</option><option value="3">Kelas III</option></select></div>
+            <div class="field"><label for="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0">BPJS NUMBER</label><input id="SAG_BPJS_PYE_SAG_BPJS_ER_ID$0" readonly></div>
+          </div>
+          ${productionLike ? '<button type="button" id="#ICSave" hidden aria-hidden="true">SAVE</button>' : ''}
+          ${productionLike ? '<button type="button" id="#ICList" hidden aria-hidden="true">RETURN TO SEARCH</button>' : ''}
+          <div class="actions">
+            <button type="button" id="#ICSave" class="button secondary" disabled>SAVE</button>
+            <button type="button" id="#ICList" class="button">RETURN TO SEARCH</button>
+          </div>`;
+
+        content.querySelector('[id="#ICList"]:not([hidden])').addEventListener("click", renderIdnSearch);
+
+        content.querySelector('[id="#ICCorrection"]:not([hidden])').addEventListener("click", () => {
+          if (!window.confirm("Enable Correct History for this employee?")) return;
+          content.querySelectorAll("input[readonly]").forEach(field => field.readOnly = false);
+          content.querySelectorAll("select:disabled").forEach(field => field.disabled = false);
+          content.querySelectorAll('[id="#ICSave"]:not([hidden])').forEach(button => button.disabled = false);
+          bindSave(false);
+        });
+      }
+
+      function bindSave(showConfirmation) {
+        const button = content.querySelector('[id="#ICSave"]:not([hidden])');
+        if (!button || button.dataset.bound) return;
+        button.dataset.bound = "true";
+        button.addEventListener("click", () => {
+          setBusy(true);
+          window.setTimeout(() => {
+            setBusy(false);
+            saved.hidden = false;
+            if (showConfirmation) {
+              const confirmation = document.createElement("div");
+              confirmation.id = "save-confirmation";
+              confirmation.className = "confirmation";
+              confirmation.innerHTML = `
+                <div class="confirmation-box" role="dialog" aria-modal="true" aria-labelledby="save-message">
+                  <h2 id="save-message">Save berhasil</h2>
+                  <input type="button" id="#ICOK" name="#ICOK" class="button" value="OK">
+                </div>`;
+              document.body.appendChild(confirmation);
+              confirmation.querySelector('[id="#ICOK"]').addEventListener("click", () => confirmation.remove());
+            }
+            window.setTimeout(() => { saved.hidden = true; }, 450);
+          }, 150);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

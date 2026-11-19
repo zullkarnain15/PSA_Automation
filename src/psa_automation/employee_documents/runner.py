@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from threading import Event
+import time
+from typing import Any, Callable
+
+from psa_automation.database import Database
+from psa_automation.peoplesoft.errors import AutomationError
+
+
+@dataclass(slots=True)
+class UploadSummary:
+    processed: int = 0
+    success: int = 0
+    failed: int = 0
+    verify_required: int = 0
+    stopped: bool = False
+
+
+class DocumentUploadRunner:
+    def __init__(self, database: Database, adapter: Any) -> None:
+        self.database = database
+        self.adapter = adapter
+
+    def run(
+        self,
+        batch_id: int,
+        *,
+        pause_event: Event | None = None,
+        stop_event: Event | None = None,
+        progress: Callable[[int, str], None] | None = None,
+    ) -> UploadSummary:
+        queue = self.database.upload_queue(batch_id, {"READY"})
+        summary = UploadSummary()
+        if not queue:
+            return summary
+        self.adapter.navigate_to_employee_documents()
+        current_nik = ""
+        for index, part in enumerate(queue, start=1):
+            while pause_event and pause_event.is_set() and not (stop_event and stop_event.is_set()):
+                if stop_event:
+                    stop_event.wait(0.2)
+                else:
+                    time.sleep(0.2)
+            if stop_event and stop_event.is_set():
+                summary.stopped = True
+                break
+            if progress:
+                progress(int((index - 1) / len(queue) * 100), f"Upload {Path(part['archive_path']).name}")
+            attempt = self.database.start_upload_part(part["id"])
+            attachment_submitted = False
+            try:
+                if current_nik != part["nik"]:
+                    self.adapter.open_employee(part["nik"])
+                    current_nik = part["nik"]
+                archive_path = Path(part["archive_path"])
+                self.adapter.upload_attachment(archive_path)
+                attachment_submitted = True
+                verified = self.adapter.save_and_verify_attachment(archive_path.name)
+                if not verified:
+                    self.database.finish_upload_part(
+                        part["id"], attempt, "VERIFY_REQUIRED", "SAVE_NOT_VERIFIED",
+                        "Save selesai tetapi attachment belum dapat diverifikasi; jangan retry otomatis.",
+                    )
+                    summary.processed += 1
+                    summary.verify_required += 1
+                    break
+                self.database.finish_upload_part(part["id"], attempt, "SUCCESS")
+                summary.processed += 1
+                summary.success += 1
+            except AutomationError as exc:
+                uncertain = attachment_submitted or exc.error_code in {
+                    "UPLOAD_RESULT_UNCERTAIN", "PEOPLESOFT_SAVE_ERROR", "BROWSER_DISCONNECTED",
+                    "NAVIGATION_TIMEOUT", "SESSION_EXPIRED", "UPLOAD_TIMEOUT",
+                    "TEMPORARY_CONNECTION_ERROR",
+                }
+                status = "VERIFY_REQUIRED" if uncertain else "FAILED"
+                self.database.finish_upload_part(part["id"], attempt, status, exc.error_code, exc.user_message)
+                summary.processed += 1
+                if uncertain:
+                    summary.verify_required += 1
+                    break
+                summary.failed += 1
+                current_nik = ""
+            except Exception as exc:
+                self.database.finish_upload_part(
+                    part["id"], attempt, "VERIFY_REQUIRED", "UNEXPECTED_UPLOAD_ERROR", str(exc)
+                )
+                summary.processed += 1
+                summary.verify_required += 1
+                break
+        if progress:
+            progress(100, "Upload queue selesai.")
+        return summary

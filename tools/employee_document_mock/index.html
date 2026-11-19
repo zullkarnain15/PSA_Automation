@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Employee Document Mock</title></head>
+<body>
+<form id="login"><input id="userid"><input id="pwd" type="password"><button name="submit" type="submit">Login</button></form>
+<main id="portal" hidden><nav id="menu"></nav><section id="content"></section></main>
+<script>
+const login=document.querySelector('#login'), portal=document.querySelector('#portal'), menu=document.querySelector('#menu'), content=document.querySelector('#content');
+let currentNik='', attachments=[];
+login.addEventListener('submit',event=>{event.preventDefault();login.hidden=true;portal.hidden=false;menu.innerHTML='<a href="#" id="fldra_HC_WORKFORCE_ADMINISTRATION">Workforce Administration</a>';bind();});
+function bind(){
+ const workforce=document.querySelector('#fldra_HC_WORKFORCE_ADMINISTRATION'); if(workforce) workforce.onclick=e=>{e.preventDefault();menu.innerHTML+='<a href="#" id="fldra_HC_WORKFORCE_INFO">Job Information</a>';bind();};
+ const job=document.querySelector('#fldra_HC_WORKFORCE_INFO'); if(job) job.onclick=e=>{e.preventDefault();menu.innerHTML+='<a role="menuitem" href="?component=SAG_ATTCH_DOC">Upload Employee Document Files</a>';bind();};
+ const doc=[...document.querySelectorAll('a')].find(a=>a.href.includes('SAG_ATTCH_DOC')); if(doc) doc.onclick=e=>{e.preventDefault();search();};
+}
+function search(){content.innerHTML=`<input id="SAG_LST_POSTN_EMPLID" value="${currentNik}">`;content.querySelector('input').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();currentNik=e.target.value;form();}};}
+function form(){content.innerHTML=`<strong>${currentNik}</strong><div id="files"></div><div id="SAVED_win0" hidden>Saved successfully</div><a id="HRS_CE_LNK_WRK_ATTACHADD$10$" href="#">Add Attachment</a><input type="button" id="#ICSave" value="Save"><input type="button" id="#ICList" value="Return to Search">`;render();content.querySelector('a').onclick=e=>{e.preventDefault();modal();};content.querySelector('[id="#ICSave"]').onclick=()=>{render();const saved=content.querySelector('[id="SAVED_win0"]');saved.hidden=false;setTimeout(()=>saved.hidden=true,500);};content.querySelector('[id="#ICList"]').onclick=search;}
+function modal(){const box=document.createElement('div');box.id='modal';box.innerHTML='<input type="file" name="#ICOrigFileName"><input type="button" id="Upload" value="Upload">';content.appendChild(box);box.querySelector('#Upload').onclick=()=>{attachments.push(box.querySelector('input[type=file]').files[0].name);box.remove();render();};}
+function render(){const files=document.querySelector('#files');if(files)files.innerHTML=attachments.map(name=>`<span>${name}</span>`).join(' ');}
+</script>
+</body></html>

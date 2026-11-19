@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from tkinter import messagebox
+from typing import Any
+
+import customtkinter as ctk
+from PIL import Image
+
+from psa_automation.database import Database
+from psa_automation.employee_documents import UploadReportService
+from psa_automation.services import ReportExportService
+from psa_automation.settings import SettingsService
+
+from ..calendar_picker import CalendarPickerDialog
+from ..theme import COLORS, FONT_FAMILY, SPACING
+from ..widgets import DataTable, PageHeader, primary_button, secondary_button
+
+
+ALL_OPTION = "SEMUA"
+MODULE_OPTIONS = (ALL_OPTION, "BPJS_KESEHATAN", "BPJS_DATA_IDN", "UPLOAD_DOCUMENT")
+STATUS_OPTIONS = (
+    ALL_OPTION, "PENDING", "PROCESSING", "SUCCESS", "NO_CHANGE", "CONFLICT",
+    "FAILED", "CANCELLED", "VALIDATION_FAILED", "PREPARING", "READY",
+    "UPLOADING", "VERIFY_REQUIRED", "NEEDS_REVIEW",
+)
+
+
+def selected_filter(value: str) -> str:
+    return "" if value == ALL_OPTION else value
+
+
+class HistoryPage(ctk.CTkFrame):
+    def __init__(
+        self,
+        parent: Any,
+        database: Database,
+        settings_service: SettingsService,
+        calendar_icon_path: Path | None = None,
+    ) -> None:
+        super().__init__(parent, fg_color=COLORS["background"])
+        self.database, self.settings_service = database, settings_service
+        PageHeader(self, "HISTORY", "Filter, detail audit, attempt history, dan export hasil").pack(fill="x", padx=SPACING["lg"], pady=(SPACING["lg"], 8))
+        filters = ctk.CTkFrame(self, fg_color="transparent")
+        filters.pack(fill="x", padx=SPACING["lg"], pady=(0, 8))
+        self.variables: dict[str, ctk.StringVar] = {}
+
+        date_field = self._filter_field(filters, "TANGGAL")
+        self.variables["date"] = ctk.StringVar(value=ALL_OPTION)
+        ctk.CTkEntry(
+            date_field, textvariable=self.variables["date"], placeholder_text="Semua tanggal",
+            width=112, height=34, state="readonly",
+        ).pack(side="left")
+        self.calendar_icon = None
+        if calendar_icon_path and calendar_icon_path.is_file():
+            with Image.open(calendar_icon_path) as icon_source:
+                self.calendar_icon = ctk.CTkImage(icon_source.copy(), size=(20, 20))
+        self.calendar_button = secondary_button(
+            date_field, "" if self.calendar_icon else "PILIH", self.open_calendar,
+            width=42 if self.calendar_icon else 62, height=34, image=self.calendar_icon,
+        )
+        self.calendar_button.pack(side="left", padx=(4, 0))
+
+        for key, label, hint, width in (
+            ("nik", "NIK MASKED", "Cari NIK", 120),
+        ):
+            field = ctk.CTkFrame(filters, fg_color="transparent")
+            field.pack(side="left", padx=(0, 6))
+            ctk.CTkLabel(
+                field, text=label, text_color=COLORS["muted"],
+                font=(FONT_FAMILY, 9, "bold"),
+            ).pack(anchor="w")
+            var = ctk.StringVar(); self.variables[key] = var
+            ctk.CTkEntry(
+                field, textvariable=var, placeholder_text=hint, width=width, height=34,
+            ).pack()
+        module_field = self._filter_field(filters, "MODUL")
+        self.variables["module"] = ctk.StringVar(value=ALL_OPTION)
+        ctk.CTkOptionMenu(
+            module_field, variable=self.variables["module"], values=list(MODULE_OPTIONS),
+            width=165, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
+        ).pack()
+        status_field = self._filter_field(filters, "STATUS")
+        self.variables["status"] = ctk.StringVar(value=ALL_OPTION)
+        ctk.CTkOptionMenu(
+            status_field, variable=self.variables["status"], values=list(STATUS_OPTIONS),
+            width=140, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
+        ).pack()
+        primary_button(filters, "FILTER", self.refresh, width=80).pack(side="left", padx=3)
+        secondary_button(filters, "DETAIL", self.open_detail, width=80).pack(side="right", padx=3)
+        secondary_button(filters, "EXPORT EXCEL", self.export, width=120).pack(side="right", padx=3)
+        self.summary = ctk.CTkLabel(filters, text="0 operasi", text_color=COLORS["muted"], font=(FONT_FAMILY, 10))
+        self.summary.pack(side="right", padx=12)
+        self.table = DataTable(self, [("id", "ID", 70), ("file", "SOURCE FILE", 170), ("row", "ROW / PART", 75), ("nik", "NIK MASKED", 135), ("name", "NAMA", 160), ("module", "MODULE", 145), ("status", "STATUS", 125), ("attempt", "ATTEMPT", 65), ("started", "STARTED", 150), ("finished", "FINISHED", 150), ("code", "ERROR CODE", 150), ("message", "ERROR MESSAGE", 220), ("screenshot", "SCREENSHOT", 210)])
+        self.table.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, SPACING["lg"]))
+        self.table.tree.bind("<Double-1>", lambda _event: self.open_detail())
+        self.rows: list[dict[str, Any]] = []
+        self.calendar_dialog: CalendarPickerDialog | None = None
+        self.refresh()
+
+    @staticmethod
+    def _filter_field(parent: Any, label: str) -> ctk.CTkFrame:
+        field = ctk.CTkFrame(parent, fg_color="transparent")
+        field.pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(
+            field, text=label, text_color=COLORS["muted"],
+            font=(FONT_FAMILY, 9, "bold"),
+        ).pack(anchor="w")
+        return field
+
+    def open_calendar(self) -> None:
+        if self.calendar_dialog and self.calendar_dialog.winfo_exists():
+            self.calendar_dialog.lift()
+            self.calendar_dialog.focus_force()
+            return
+        self.calendar_dialog = CalendarPickerDialog(
+            self, self.variables["date"].get(), self.set_date_filter,
+        )
+
+    def set_date_filter(self, value: str) -> None:
+        self.variables["date"].set(value or ALL_OPTION)
+
+    def refresh(self) -> None:
+        self.rows = self.database.search_history(
+            date_text=selected_filter(self.variables["date"].get().strip()),
+            module=selected_filter(self.variables["module"].get().strip()),
+            status=selected_filter(self.variables["status"].get().strip()),
+            nik_masked=self.variables["nik"].get().strip(),
+        )
+        self.summary.configure(text=f"{len(self.rows)} operasi")
+        self.table.replace([[r["display_id"], r["source_filename"], r["row_or_part"], r["nik_masked"], r["employee_name"], r["module"], r["status"], r["attempt_count"], r["started_at"] or "-", r["finished_at"] or "-", r["error_code"] or "-", r["error_message"] or "-", r["screenshot_path"] or "-"] for r in self.rows])
+
+    def _selected(self) -> dict[str, Any] | None:
+        selected = self.table.tree.selection()
+        if not selected: return None
+        values = self.table.tree.item(selected[0], "values")
+        return next((item for item in self.rows if item["display_id"] == values[0]), None)
+
+    def export(self) -> None:
+        chosen = self._selected()
+        batch_id = int(chosen["batch_id"]) if chosen else None
+        if batch_id is None: messagebox.showinfo("Export", "Pilih satu operasi terlebih dahulu."); return
+        folder = Path(self.settings_service.load().report_folder or "reports")
+        if chosen["module"] == "UPLOAD_DOCUMENT":
+            path = UploadReportService(self.database).export(batch_id, folder)
+        else:
+            path = ReportExportService(self.database).export_batch(batch_id, folder)
+        messagebox.showinfo("Export selesai", f"File tersimpan:\n{path}")
+
+    def open_detail(self) -> None:
+        chosen = self._selected()
+        if not chosen: messagebox.showinfo("Detail", "Pilih satu operasi."); return
+        if chosen["record_type"] != "BPJS":
+            self._open_upload_detail(chosen)
+            return
+        operation_id = int(chosen["id"])
+        detail = self.database.operation_detail(operation_id)
+        if not detail: return
+        dialog = ctk.CTkToplevel(self); dialog.title(f"Detail Operasi #{operation_id}"); dialog.geometry("1050x700")
+        dialog.transient(self.winfo_toplevel())
+        PageHeader(dialog, f"DETAIL OPERASI #{operation_id}", f"{detail['module']} - {detail['status']}").pack(fill="x", padx=SPACING["lg"], pady=SPACING["lg"])
+        box = ctk.CTkTextbox(dialog, height=260, font=("Consolas", 10))
+        box.pack(fill="x", padx=SPACING["lg"], pady=(0, 8))
+        payload = {"source": detail["normalized_data"], "existing": detail["existing_values"], "applied": detail["applied_values"], "verification": detail["verification_values"]}
+        box.insert("1.0", json.dumps(payload, ensure_ascii=False, indent=2)); box.configure(state="disabled")
+        audits = DataTable(dialog, [("field", "FIELD", 180), ("before", "BEFORE", 220), ("after", "AFTER", 220), ("verified", "VERIFIED", 220), ("match", "MATCH", 70)])
+        audits.pack(fill="both", expand=True, padx=SPACING["lg"], pady=4)
+        audits.replace([
+            [
+                audit["field_name"], audit["existing_value"], audit["applied_value"],
+                audit["verification_value"], audit["result"],
+            ]
+            for audit in detail["field_audit"]
+        ])
+        attempts = DataTable(dialog, [("attempt", "ATTEMPT", 80), ("start", "START", 170), ("finish", "FINISH", 170), ("result", "RESULT", 130), ("error", "ERROR", 360)])
+        attempts.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(4, SPACING["lg"]))
+        attempts.replace([[a["attempt_number"], a["started_at"], a["finished_at"], a["status"], a["error_code"] or a["error_message"] or "-"] for a in detail["attempt_history"]])
+
+    def _open_upload_detail(self, chosen: dict[str, Any]) -> None:
+        detail = self.database.upload_history_detail(chosen["record_type"], int(chosen["id"]))
+        if not detail:
+            return
+        dialog = ctk.CTkToplevel(self)
+        dialog.title(f"Detail Upload {chosen['display_id']}")
+        dialog.geometry("1000x650")
+        dialog.transient(self.winfo_toplevel())
+        PageHeader(
+            dialog,
+            f"DETAIL UPLOAD {chosen['display_id']}",
+            f"UPLOAD_DOCUMENT - {chosen['status']}",
+        ).pack(fill="x", padx=SPACING["lg"], pady=SPACING["lg"])
+        payload = dict(detail)
+        payload["nik"] = chosen["nik_masked"]
+        attempts = payload.pop("attempt_history", [])
+        box = ctk.CTkTextbox(dialog, height=330, font=("Consolas", 10))
+        box.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, 8))
+        box.insert("1.0", json.dumps(payload, ensure_ascii=False, indent=2, default=str))
+        box.configure(state="disabled")
+        attempt_table = DataTable(dialog, [
+            ("attempt", "ATTEMPT", 80), ("start", "START", 170),
+            ("finish", "FINISH", 170), ("result", "RESULT", 140),
+            ("error", "ERROR", 360),
+        ])
+        attempt_table.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(4, SPACING["lg"]))
+        attempt_table.replace([
+            [
+                item["attempt_number"], item["started_at"], item["finished_at"] or "-",
+                item["status"], item["error_code"] or item["error_message"] or "-",
+            ]
+            for item in attempts
+        ])

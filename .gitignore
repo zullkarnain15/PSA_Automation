@@ -1,0 +1,41 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.playwright/
+ms-playwright/
+.idea/
+.vscode/
+build/
+dist/
+.smoke_runtime/
+Upload_Staging/
+
+# Runtime state
+data/*
+!data/.gitkeep
+logs/*
+!logs/.gitkeep
+reports/*
+!reports/.gitkeep
+screenshots/*
+!screenshots/.gitkeep
+config/settings.json
+config/*
+!config/.gitkeep
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Employee/source documents and generated exports
+*.xlsx
+*.xls
+*.pdf
+
+# Office temporary files
+~$*.xlsx
+~$*.xls
+
