@@ -8,7 +8,7 @@ Halaman **UPLOAD DOCUMENT** menyediakan Source Folder, Archive Folder, mode **Pr
 
 Source dibaca read-only dari folder `NIK_NAMA KARYAWAN`, termasuk PDF dalam subfolder. Scanner mempertahankan NIK sebagai string, mengurutkan hasil secara deterministik, menghitung SHA-256, mengabaikan non-PDF, dan mencatat folder invalid, folder tanpa PDF, PDF corrupt, isi PDF duplikat, serta NIK duplikat.
 
-PDF diproses memakai PyMuPDF dengan batas internal `1.050.000` byte. PDF besar di-split berdasarkan ukuran aktual; halaman tunggal yang terlalu besar dioptimasi secara terkontrol. Output selalu dibuka ulang dan divalidasi. Hasil yang tidak memenuhi batas/kualitas ditandai `NEEDS_REVIEW` dan tidak di-upload.
+PDF diproses memakai PyMuPDF dengan batas internal `1.050.000` byte. Seluruh PDF pada folder employee digabung berurutan berdasarkan nama/path, lalu halaman dipaketkan sebanyak mungkin ke setiap part. PDF besar otomatis di-split dan sisa halamannya boleh bergabung dengan PDF berikutnya. Halaman tunggal yang terlalu besar dioptimasi secara terkontrol. Checkbox **GUNAKAN NIK SEBAGAI PASSWORD PDF** aktif secara default sehingga setiap output dienkripsi AES-256 memakai NIK folder. Jika centang dilepas, field custom password menjadi aktif dan wajib diisi. Ukuran, password, jumlah halaman, dan integritas output selalu divalidasi ulang. Hasil yang tidak memenuhi batas/kualitas ditandai `NEEDS_REVIEW` dan tidak di-upload.
 
 Arsip permanen memakai pola berikut dan tidak menimpa hasil lama:
 
@@ -18,9 +18,11 @@ Upload_Staging/2026/90000000001_EMPLOYEE SAMPLE/
   90000000001_002.pdf
 ```
 
-Mapping source, hash, part, ukuran, status, attempt, timestamp upload, serta error tersimpan di SQLite. Source dengan path dan SHA-256 yang sama direuse secara idempotent; source berubah mendapat nomor part baru. `SUCCESS` dilewati saat resume. Crash ketika status upload belum pasti dipulihkan sebagai `VERIFY_REQUIRED`, tidak ikut Retry Failed otomatis.
+Mapping source, hash, part, ukuran, pilihan proteksi, status, attempt, timestamp upload, serta error tersimpan di SQLite. Source dengan path, SHA-256, dan pilihan proteksi yang sama direuse secara idempotent; source berubah atau pilihan proteksinya berbeda mendapat nomor part baru. `SUCCESS` dilewati saat resume. Crash ketika status upload belum pasti dipulihkan sebagai `VERIFY_REQUIRED`, tidak ikut Retry Failed otomatis.
 
 Alur PeopleSoft menggunakan session/login yang sama: **Workforce Administration → Job Information → Upload Employee Document Files → NIK + Enter → Add Attachment → Upload → Save**. Saat berpindah NIK aplikasi memakai **Return to Search**. Edge ditutup setelah queue selesai. Setelah Upload, aplikasi menunggu link dinamis `ATTACHVIEW$...` dengan nama file yang tepat. Jika link sudah muncul, aplikasi klik Save dan menganggap berhasil selama PeopleSoft tidak menampilkan error atau dialog penolakan; indikator `SAVED_win0` tidak diwajibkan.
+
+Satu **Attachment Description** disimpan per batch dan diterapkan ke setiap attachment dengan mencocokkan suffix baris `ATTACHVIEW$n` ke `SAG_ATTCH_DOC_H_DESCR200$n`. Jika field deskripsi tidak ditemukan atau nilainya tidak dapat diterapkan, Save tetap dilanjutkan. Upload yang berhasil dicatat sebagai `SUCCESS` dengan warning `DESCRIPTION_NOT_FILLED` pada tabel dan report.
 
 ## Instalasi dan menjalankan aplikasi
 

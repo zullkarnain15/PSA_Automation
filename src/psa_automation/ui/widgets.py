@@ -39,21 +39,35 @@ def _focus_ring(button: ctk.CTkButton) -> None:
 
 
 class PageHeader(ctk.CTkFrame):
-    def __init__(self, parent: Any, title: str, subtitle: str) -> None:
+    def __init__(self, parent: Any, title: str, subtitle: str, *, compact: bool = False) -> None:
         super().__init__(parent, fg_color="transparent")
-        ctk.CTkLabel(self, text=title, text_color=COLORS["navy"], font=(FONT_FAMILY, 25, "bold")).pack(anchor="w")
-        ctk.CTkLabel(self, text=subtitle, text_color=COLORS["muted"], font=(FONT_FAMILY, 12)).pack(anchor="w", pady=(2, 0))
+        title_label = ctk.CTkLabel(
+            self, text=title, text_color=COLORS["navy"], font=(FONT_FAMILY, 25, "bold")
+        )
+        subtitle_label = ctk.CTkLabel(
+            self, text=subtitle, text_color=COLORS["muted"], font=(FONT_FAMILY, 12)
+        )
+        if compact:
+            title_label.pack(side="left", anchor="w")
+            subtitle_label.pack(side="left", anchor="w", padx=(14, 0))
+        else:
+            title_label.pack(anchor="w")
+            subtitle_label.pack(anchor="w", pady=(2, 0))
 
 
 class StatCard(ctk.CTkFrame):
-    def __init__(self, parent: Any, label: str, accent: str) -> None:
-        super().__init__(parent, height=78, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
+    def __init__(self, parent: Any, label: str, accent: str, *, compact: bool = False) -> None:
+        card_height = 60 if compact else 78
+        body_height = 48 if compact else 74
+        body_padding = 6 if compact else 12
+        value_size = 20 if compact else 24
+        super().__init__(parent, height=card_height, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
         self.pack_propagate(False)
         ctk.CTkFrame(self, width=5, fg_color=accent, corner_radius=2).pack(side="left", fill="y")
-        body = ctk.CTkFrame(self, fg_color="transparent", height=74)
-        body.pack(side="left", fill="both", expand=True, padx=SPACING["md"], pady=12)
+        body = ctk.CTkFrame(self, fg_color="transparent", height=body_height)
+        body.pack(side="left", fill="both", expand=True, padx=SPACING["md"], pady=body_padding)
         ctk.CTkLabel(body, text=label, text_color=COLORS["muted"], font=(FONT_FAMILY, 10, "bold")).pack(anchor="w")
-        self.value = ctk.CTkLabel(body, text="0", text_color=COLORS["navy"], font=(FONT_FAMILY, 24, "bold"))
+        self.value = ctk.CTkLabel(body, text="0", text_color=COLORS["navy"], font=(FONT_FAMILY, value_size, "bold"))
         self.value.pack(anchor="w")
 
     def set(self, value: int) -> None:

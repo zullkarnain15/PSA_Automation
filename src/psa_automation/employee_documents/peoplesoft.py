@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import time
 from typing import Any
 
@@ -33,6 +34,7 @@ UPLOAD_BUTTON = '[id="Upload"]'
 SAVE_BUTTON = '[id="#ICSave"]'
 RETURN_SEARCH = '[id="#ICList"]'
 ATTACHMENT_LINK = 'a[id^="ATTACHVIEW$"]'
+DESCRIPTION_PREFIX = "SAG_ATTCH_DOC_H_DESCR200$"
 
 
 class EmployeeDocumentPeopleSoftAdapter(PlaywrightPeopleSoftAdapter):
@@ -107,13 +109,55 @@ class EmployeeDocumentPeopleSoftAdapter(PlaywrightPeopleSoftAdapter):
     def _wait_for_attachment(self, filename: str, timeout_seconds: float) -> bool:
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
-            for scope in [self.page, *self.page.frames]:
+            if self._find_attachment(filename) is not None:
+                return True
+            self.page.wait_for_timeout(100)
+        return False
+
+    def _find_attachment(self, filename: str) -> tuple[Any, Any] | None:
+        for scope in [self.page, *self.page.frames]:
+            try:
+                links = scope.locator(ATTACHMENT_LINK)
+                for index in range(links.count()):
+                    link = links.nth(index)
+                    if link.is_visible() and link.inner_text().strip() == filename:
+                        return scope, link
+            except Exception:
+                continue
+        return None
+
+    def fill_attachment_description(self, filename: str, description: str) -> bool:
+        match = self._find_attachment(filename)
+        if match is None:
+            return False
+        scope, link = match
+        attachment_id = link.get_attribute("id") or ""
+        row_match = re.fullmatch(r"ATTACHVIEW\$(\d+)", attachment_id)
+        if row_match is None:
+            return False
+        row = row_match.group(1)
+        selectors = (
+            f'textarea[id="{DESCRIPTION_PREFIX}{row}"]',
+            f'textarea[name="{DESCRIPTION_PREFIX}{row}"]',
+        )
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            for selector in selectors:
                 try:
-                    links = scope.locator(ATTACHMENT_LINK)
-                    for index in range(links.count()):
-                        link = links.nth(index)
-                        if link.is_visible() and link.inner_text().strip() == filename:
-                            return True
+                    fields = scope.locator(selector)
+                    for index in range(fields.count()):
+                        field = fields.nth(index)
+                        if not field.is_visible() or not field.is_editable():
+                            continue
+                        field.fill(description)
+                        field.press("Tab")
+                        self.waits.wait_until_stable(self.page)
+                        current = scope.locator(selector)
+                        for current_index in range(current.count()):
+                            candidate = current.nth(current_index)
+                            if candidate.is_visible() and candidate.input_value() == description:
+                                return True
+                        return False
                 except Exception:
                     continue
             self.page.wait_for_timeout(100)

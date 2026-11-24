@@ -27,22 +27,29 @@ class UploadReportService:
         summary = workbook.active
         summary.title = "Summary"
         counts = Counter(row["status"] for row in rows)
-        summary.append(["Batch ID", "Source Root", "Mode", "Total Parts", "Success", "Failed", "Pending"])
         summary.append([
-            batch_id, batch["source_root"], batch["processing_mode"], len(rows), counts["SUCCESS"],
+            "Batch ID", "Source Root", "Mode", "Attachment Description",
+            "Total Parts", "Success", "Failed", "Pending",
+        ])
+        summary.append([
+            batch_id, batch["source_root"], batch["processing_mode"],
+            batch["attachment_description"], len(rows), counts["SUCCESS"],
             counts["FAILED"] + counts["VERIFY_REQUIRED"] + counts["NEEDS_REVIEW"],
             counts["READY"] + counts["PENDING"] + counts["UPLOADING"],
         ])
         detail = workbook.create_sheet("Upload Queue")
         detail.append([
-            "Batch ID", "NIK", "Employee Name", "Original PDF", "Uploaded PDF Filename",
-            "Part Number", "PDF Size", "Status", "Upload Timestamp", "Attempts", "Error Message",
+            "Batch ID", "NIK", "Employee Name", "Source PDF Count", "Source Path",
+            "Source Manifest", "Uploaded PDF Filename", "Part Number", "PDF Size", "Status",
+            "Upload Timestamp", "Attempts", "Error Message",
         ])
         for row in rows:
             detail.append([
-                batch_id, row["nik"], row["employee_name"], row["source_path"],
-                Path(row["archive_path"]).name, row["part_number"], row["file_size"], row["status"],
-                row["uploaded_at"] or "", row["attempt_count"], row["error_message"] or "",
+                batch_id, row["nik"], row["employee_name"], row["source_count"],
+                row["source_path"], row["source_manifest_json"] or "",
+                Path(row["archive_path"]).name, row["part_number"], row["file_size"],
+                row["status"], row["uploaded_at"] or "", row["attempt_count"],
+                row["error_message"] or "",
             ])
         issues = workbook.create_sheet("Issues")
         issues.append(["Batch ID", "Type", "NIK", "Employee Name", "Source Path", "Code", "Status", "Message"])

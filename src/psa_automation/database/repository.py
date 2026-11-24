@@ -609,13 +609,29 @@ class Database:
         return complete, total
 
     # Upload Employee Document queue
-    def create_upload_batch(self, source_root: Path, archive_root: Path, mode: str) -> int:
+    def create_upload_batch(
+        self,
+        source_root: Path,
+        archive_root: Path,
+        mode: str,
+        protect_pdf: bool = False,
+        password_mode: str | None = None,
+        attachment_description: str = "",
+    ) -> int:
+        resolved_password_mode = password_mode or ("NIK" if protect_pdf else "NONE")
+        if resolved_password_mode not in {"NONE", "NIK", "CUSTOM"}:
+            raise ValueError("Mode password PDF tidak valid.")
         now = utc_now()
         with self.transaction() as connection:
             cursor = connection.execute(
-                """INSERT INTO upload_batches(source_root, archive_root, processing_mode, status, created_at, updated_at)
-                   VALUES (?, ?, ?, 'PREPARING', ?, ?)""",
-                (str(source_root), str(archive_root), mode, now, now),
+                """INSERT INTO upload_batches(
+                       source_root, archive_root, processing_mode, protect_pdf, password_mode,
+                       attachment_description, status, created_at, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, 'PREPARING', ?, ?)""",
+                (
+                    str(source_root), str(archive_root), mode, int(protect_pdf),
+                    resolved_password_mode, attachment_description, now, now,
+                ),
             )
             return int(cursor.lastrowid)
 
@@ -633,7 +649,7 @@ class Database:
         now = utc_now()
         with self.transaction() as connection:
             counts = connection.execute(
-                """SELECT COUNT(DISTINCT nik), COUNT(*),
+                """SELECT COUNT(DISTINCT nik), COALESCE(SUM(source_count), 0),
                           COALESCE((SELECT COUNT(*) FROM document_parts p
                                     JOIN employee_documents d ON d.id=p.document_id WHERE d.batch_id=?), 0)
                    FROM employee_documents WHERE batch_id=?""",
@@ -694,23 +710,39 @@ class Database:
             cursor = connection.execute(
                 """INSERT INTO employee_documents(
                     batch_id, nik, employee_name, employee_folder, source_path, source_sha256,
-                    source_size, status, error_code, error_message, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    source_size, source_count, source_manifest_json, status, error_code,
+                    error_message, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     batch_id, source.nik, source.employee_name, str(source.employee_folder),
-                    str(source.source_path), source.sha256, source.size_bytes, status,
-                    error_code, error_message, now, now,
+                    str(source.source_path), source.sha256, source.size_bytes,
+                    int(getattr(source, "source_count", 1)),
+                    getattr(source, "source_manifest_json", None), status, error_code,
+                    error_message, now, now,
                 ),
             )
             return int(cursor.lastrowid)
 
-    def find_reusable_upload_document(self, source_path: Path, source_sha256: str) -> dict[str, Any] | None:
+    def find_reusable_upload_document(
+        self,
+        source_path: Path,
+        source_sha256: str,
+        protect_pdf: bool = False,
+        password_mode: str | None = None,
+    ) -> dict[str, Any] | None:
+        resolved_password_mode = password_mode or ("NIK" if protect_pdf else "NONE")
         with self.connect() as connection:
             row = connection.execute(
-                """SELECT * FROM employee_documents
-                   WHERE source_path=? AND source_sha256=? AND status IN ('READY','SUCCESS')
-                   ORDER BY id DESC LIMIT 1""",
-                (str(source_path), source_sha256),
+                """SELECT d.* FROM employee_documents d
+                   JOIN upload_batches b ON b.id=d.batch_id
+                   WHERE d.source_path=? AND d.source_sha256=?
+                     AND d.status IN ('READY','SUCCESS')
+                     AND b.protect_pdf=? AND b.password_mode=?
+                   ORDER BY d.id DESC LIMIT 1""",
+                (
+                    str(source_path), source_sha256, int(protect_pdf),
+                    resolved_password_mode,
+                ),
             ).fetchone()
             if not row:
                 return None
@@ -729,11 +761,14 @@ class Database:
             cursor = connection.execute(
                 """INSERT INTO employee_documents(
                     batch_id, nik, employee_name, employee_folder, source_path, source_sha256,
-                    source_size, status, reused_from_document_id, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    source_size, source_count, source_manifest_json, status,
+                    reused_from_document_id, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     batch_id, source.nik, source.employee_name, str(source.employee_folder),
                     str(source.source_path), source.sha256, source.size_bytes,
+                    int(getattr(source, "source_count", 1)),
+                    getattr(source, "source_manifest_json", None),
                     "SUCCESS" if all(part["status"] == "SUCCESS" for part in reusable["parts"]) else "READY",
                     reusable["id"], now, now,
                 ),
@@ -767,11 +802,13 @@ class Database:
                 cursor = connection.execute(
                     """INSERT INTO employee_documents(
                         batch_id, nik, employee_name, employee_folder, source_path, source_sha256,
-                        source_size, status, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PREPARING', ?, ?)""",
+                        source_size, source_count, source_manifest_json, status, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PREPARING', ?, ?)""",
                     (
                         batch_id, source.nik, source.employee_name, str(source.employee_folder),
-                        str(source.source_path), source.sha256, source.size_bytes, now, now,
+                        str(source.source_path), source.sha256, source.size_bytes,
+                        int(getattr(source, "source_count", 1)),
+                        getattr(source, "source_manifest_json", None), now, now,
                     ),
                 )
                 document_id = int(cursor.lastrowid)
@@ -823,7 +860,8 @@ class Database:
             raise
 
     def upload_queue(self, batch_id: int, statuses: set[str] | None = None) -> list[dict[str, Any]]:
-        query = """SELECT p.*, d.batch_id, d.employee_name, d.source_path, d.source_sha256
+        query = """SELECT p.*, d.batch_id, d.employee_name, d.source_path, d.source_sha256,
+                          d.source_count, d.source_manifest_json
                    FROM document_parts p JOIN employee_documents d ON d.id=p.document_id
                    WHERE d.batch_id=?"""
         params: list[Any] = [batch_id]
@@ -845,7 +883,8 @@ class Database:
                 "SELECT COUNT(DISTINCT nik) FROM employee_documents WHERE batch_id=?", (batch_id,)
             ).fetchone()[0])
             result["SOURCE PDFS"] = int(connection.execute(
-                "SELECT COUNT(*) FROM employee_documents WHERE batch_id=?", (batch_id,)
+                "SELECT COALESCE(SUM(source_count), 0) FROM employee_documents WHERE batch_id=?",
+                (batch_id,)
             ).fetchone()[0])
             counts = dict(connection.execute(
                 """SELECT p.status, COUNT(*) FROM document_parts p

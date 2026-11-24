@@ -40,6 +40,102 @@ def test_prepare_archive_naming_idempotency_and_revision(database: Database, tmp
     assert Path(database.upload_queue(third.batch_id)[0]["archive_path"]).name == "90000000001_002.pdf"
 
 
+def test_multiple_pdfs_in_employee_folder_are_combined_in_order(
+    database: Database, tmp_path: Path
+) -> None:
+    source_root, archive = tmp_path / "2026", tmp_path / "archive"
+    make_source(source_root, "c.pdf", "DOCUMENT-C")
+    make_source(source_root, "a.pdf", "DOCUMENT-A")
+    make_source(source_root, "b.pdf", "DOCUMENT-B")
+
+    summary = DocumentPreparationService(database).prepare(
+        source_root, archive, "PREPARE_ONLY", protect_pdf=True
+    )
+    queue = database.upload_queue(summary.batch_id)
+
+    assert summary.sources == 3
+    assert len(queue) == 1
+    assert queue[0]["source_count"] == 3
+    assert database.upload_batch(summary.batch_id)["total_sources"] == 3
+    assert database.upload_stats(summary.batch_id)["SOURCE PDFS"] == 3
+    with fitz.open(queue[0]["archive_path"]) as document:
+        assert document.authenticate("90000000001") > 0
+        assert [page.get_text().strip() for page in document] == [
+            "DOCUMENT-A", "DOCUMENT-B", "DOCUMENT-C",
+        ]
+
+
+def test_pdf_protection_is_saved_per_batch_and_controls_reuse(database: Database, tmp_path: Path) -> None:
+    source_root, archive = tmp_path / "2026", tmp_path / "archive"
+    make_source(source_root)
+    service = DocumentPreparationService(database)
+
+    unprotected = service.prepare(source_root, archive, "PREPARE_ONLY", protect_pdf=False)
+    protected = service.prepare(source_root, archive, "PREPARE_ONLY", protect_pdf=True)
+    reused = service.prepare(source_root, archive, "PREPARE_ONLY", protect_pdf=True)
+
+    assert database.upload_batch(unprotected.batch_id)["protect_pdf"] == 0
+    assert database.upload_batch(protected.batch_id)["protect_pdf"] == 1
+    assert database.upload_batch(protected.batch_id)["password_mode"] == "NIK"
+    assert protected.reused_sources == 0
+    assert reused.reused_sources == 1
+    protected_path = Path(database.upload_queue(protected.batch_id)[0]["archive_path"])
+    assert protected_path.name == "90000000001_002.pdf"
+    with fitz.open(protected_path) as document:
+        assert document.needs_pass
+        assert document.authenticate("90000000001") > 0
+
+
+def test_custom_password_is_not_stored_or_reused(database: Database, tmp_path: Path) -> None:
+    source_root, archive = tmp_path / "2026", tmp_path / "archive"
+    make_source(source_root)
+    service = DocumentPreparationService(database)
+
+    first = service.prepare(
+        source_root,
+        archive,
+        "PREPARE_ONLY",
+        protect_pdf=True,
+        custom_password="Rahasia-2026",
+    )
+    second = service.prepare(
+        source_root,
+        archive,
+        "PREPARE_ONLY",
+        protect_pdf=True,
+        custom_password="Password-Baru",
+    )
+
+    first_batch = database.upload_batch(first.batch_id)
+    assert first_batch["password_mode"] == "CUSTOM"
+    assert "Rahasia-2026" not in repr(first_batch)
+    assert first.reused_sources == 0 and second.reused_sources == 0
+    first_path = Path(database.upload_queue(first.batch_id)[0]["archive_path"])
+    second_path = Path(database.upload_queue(second.batch_id)[0]["archive_path"])
+    assert first_path != second_path
+    with fitz.open(first_path) as document:
+        assert document.authenticate("Rahasia-2026") > 0
+    with fitz.open(second_path) as document:
+        assert document.authenticate("Password-Baru") > 0
+
+
+def test_empty_custom_password_is_rejected_before_batch_creation(
+    database: Database, tmp_path: Path
+) -> None:
+    source_root = tmp_path / "2026"
+    make_source(source_root)
+
+    with pytest.raises(ValueError, match="is required"):
+        DocumentPreparationService(database).prepare(
+            source_root,
+            tmp_path / "archive",
+            "PREPARE_ONLY",
+            protect_pdf=True,
+            custom_password="",
+        )
+    assert database.latest_upload_batch() is None
+
+
 @dataclass
 class FakeSource:
     nik: str

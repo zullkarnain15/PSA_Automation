@@ -19,6 +19,7 @@ class AppSettings:
     screenshot_folder: str = ""
     upload_source_folder: str = ""
     upload_archive_folder: str = ""
+    upload_attachment_description: str = ""
     conflict_policy: str = "overwrite"
     default_module: str = "BPJS_KESEHATAN"
     save_screenshot_on_failure: bool = True

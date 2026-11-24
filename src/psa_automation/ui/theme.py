@@ -5,6 +5,8 @@ COLORS = {
     "blue": "#1E40AF",
     "blue_hover": "#1E3A8A",
     "blue_soft": "#EAF2FF",
+    "pink": "#DB2777",
+    "pink_hover": "#BE185D",
     "orange": "#D97706",
     "orange_hover": "#B45309",
     "yellow": "#F4C430",

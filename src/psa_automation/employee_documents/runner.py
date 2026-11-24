@@ -16,6 +16,7 @@ class UploadSummary:
     success: int = 0
     failed: int = 0
     verify_required: int = 0
+    warnings: int = 0
     stopped: bool = False
 
 
@@ -36,6 +37,8 @@ class DocumentUploadRunner:
         summary = UploadSummary()
         if not queue:
             return summary
+        batch = self.database.upload_batch(batch_id) or {}
+        attachment_description = str(batch.get("attachment_description") or "").strip()
         self.adapter.navigate_to_employee_documents()
         current_nik = ""
         for index, part in enumerate(queue, start=1):
@@ -51,6 +54,7 @@ class DocumentUploadRunner:
                 progress(int((index - 1) / len(queue) * 100), f"Upload {Path(part['archive_path']).name}")
             attempt = self.database.start_upload_part(part["id"])
             attachment_submitted = False
+            description_warning = ""
             try:
                 if current_nik != part["nik"]:
                     self.adapter.open_employee(part["nik"])
@@ -58,6 +62,18 @@ class DocumentUploadRunner:
                 archive_path = Path(part["archive_path"])
                 self.adapter.upload_attachment(archive_path)
                 attachment_submitted = True
+                description_filled = False
+                try:
+                    fill_description = getattr(self.adapter, "fill_attachment_description", None)
+                    description_filled = bool(
+                        attachment_description
+                        and callable(fill_description)
+                        and fill_description(archive_path.name, attachment_description)
+                    )
+                except Exception:
+                    description_filled = False
+                if not description_filled:
+                    description_warning = "Uploaded successfully, description not filled."
                 verified = self.adapter.save_and_verify_attachment(archive_path.name)
                 if not verified:
                     self.database.finish_upload_part(
@@ -67,9 +83,14 @@ class DocumentUploadRunner:
                     summary.processed += 1
                     summary.verify_required += 1
                     break
-                self.database.finish_upload_part(part["id"], attempt, "SUCCESS")
+                self.database.finish_upload_part(
+                    part["id"], attempt, "SUCCESS",
+                    "DESCRIPTION_NOT_FILLED" if description_warning else None,
+                    description_warning or None,
+                )
                 summary.processed += 1
                 summary.success += 1
+                summary.warnings += int(bool(description_warning))
             except AutomationError as exc:
                 uncertain = attachment_submitted or exc.error_code in {
                     "UPLOAD_RESULT_UNCERTAIN", "PEOPLESOFT_SAVE_ERROR", "BROWSER_DISCONNECTED",

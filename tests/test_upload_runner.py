@@ -16,7 +16,12 @@ def prepared_batch(database, tmp_path: Path) -> int:
         page = document.new_page()
         page.insert_text((72, 72), "document")
         document.save(folder / "doc.pdf")
-    return DocumentPreparationService(database).prepare(root, tmp_path / "archive", "PREPARE_ONLY").batch_id
+    return DocumentPreparationService(database).prepare(
+        root,
+        tmp_path / "archive",
+        "PREPARE_ONLY",
+        attachment_description="Employee document",
+    ).batch_id
 
 
 class FakeUploadAdapter:
@@ -27,6 +32,9 @@ class FakeUploadAdapter:
     def navigate_to_employee_documents(self): self.calls.append("navigate")
     def open_employee(self, nik): self.calls.append(("employee", nik))
     def upload_attachment(self, path): self.calls.append(("upload", Path(path).name))
+    def fill_attachment_description(self, filename, description):
+        self.calls.append(("description", filename, description))
+        return True
     def save_and_verify_attachment(self, filename): self.calls.append(("save", filename)); return self.verified
 
 
@@ -38,6 +46,23 @@ def test_upload_runner_success_and_duplicate_prevention(database, tmp_path: Path
     assert database.upload_queue(batch)[0]["status"] == "SUCCESS"
     second = DocumentUploadRunner(database, adapter).run(batch)
     assert second.processed == 0
+
+
+def test_missing_description_field_keeps_success_with_warning(database, tmp_path: Path) -> None:
+    batch = prepared_batch(database, tmp_path)
+
+    class MissingDescriptionAdapter(FakeUploadAdapter):
+        def fill_attachment_description(self, filename, description):
+            self.calls.append(("description-missing", filename, description))
+            return False
+
+    result = DocumentUploadRunner(database, MissingDescriptionAdapter()).run(batch)
+    queued = database.upload_queue(batch)[0]
+
+    assert result.success == 1 and result.warnings == 1
+    assert queued["status"] == "SUCCESS"
+    assert queued["error_code"] == "DESCRIPTION_NOT_FILLED"
+    assert queued["error_message"] == "Uploaded successfully, description not filled."
 
 
 def test_unverified_save_is_not_retried_automatically(database, tmp_path: Path) -> None:

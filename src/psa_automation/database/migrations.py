@@ -177,5 +177,37 @@ MIGRATIONS: list[tuple[int, str]] = [
             ON upload_scan_issues(batch_id);
         """,
     ),
+    (
+        6,
+        """
+        ALTER TABLE upload_batches
+            ADD COLUMN protect_pdf INTEGER NOT NULL DEFAULT 0;
+        """,
+    ),
+    (
+        7,
+        """
+        ALTER TABLE upload_batches
+            ADD COLUMN password_mode TEXT NOT NULL DEFAULT 'NONE';
+        UPDATE upload_batches
+            SET password_mode='NIK' WHERE protect_pdf=1;
+        """,
+    ),
+    (
+        8,
+        """
+        ALTER TABLE employee_documents
+            ADD COLUMN source_count INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE employee_documents
+            ADD COLUMN source_manifest_json TEXT;
+        """,
+    ),
+    (
+        9,
+        """
+        ALTER TABLE upload_batches
+            ADD COLUMN attachment_description TEXT NOT NULL DEFAULT '';
+        """,
+    ),
 ]
 

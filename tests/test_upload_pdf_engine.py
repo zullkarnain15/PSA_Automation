@@ -53,6 +53,40 @@ def test_large_pdf_splits_by_actual_size_without_losing_page_order(tmp_path: Pat
     assert extracted == [f"PAGE-{index}" for index in range(1, 6)]
 
 
+def test_password_protection_uses_nik_and_preserves_size_and_pages(tmp_path: Path) -> None:
+    source = make_pdf(tmp_path / "source.pdf", 2)
+    password = "00001234567"
+
+    result = PdfPreparationEngine().prepare(
+        source, tmp_path / "protected", password=password
+    )
+
+    assert result.status == "READY" and len(result.parts) == 1
+    part = result.parts[0]
+    assert part.size_bytes <= 1_050_000
+    with fitz.open(part.path) as document:
+        assert document.needs_pass
+        assert document.authenticate("wrong-password") == 0
+        assert document.authenticate(password) > 0
+        assert document.page_count == 2
+        assert [page.get_text().strip() for page in document] == ["PAGE-1", "PAGE-2"]
+
+
+def test_protected_split_checks_encrypted_size(tmp_path: Path) -> None:
+    source = make_pdf(tmp_path / "large.pdf", 5, noisy=True)
+    password = "90000000001"
+    engine = PdfPreparationEngine(max_bytes=180_000)
+
+    result = engine.prepare(source, tmp_path / "parts", password=password)
+
+    assert result.status == "READY"
+    assert len(result.parts) > 1
+    assert all(part.size_bytes <= 180_000 for part in result.parts)
+    for part in result.parts:
+        with fitz.open(part.path) as document:
+            assert document.needs_pass and document.authenticate(password) > 0
+
+
 def test_corrupt_and_impossibly_small_limit_need_review(tmp_path: Path) -> None:
     corrupt = tmp_path / "corrupt.pdf"
     corrupt.write_bytes(b"not-pdf")
@@ -60,3 +94,10 @@ def test_corrupt_and_impossibly_small_limit_need_review(tmp_path: Path) -> None:
     source = make_pdf(tmp_path / "single.pdf", 1, noisy=True)
     result = PdfPreparationEngine(max_bytes=1_000).prepare(source, tmp_path / "tiny")
     assert result.status == "NEEDS_REVIEW"
+
+
+def test_empty_password_is_rejected(tmp_path: Path) -> None:
+    source = make_pdf(tmp_path / "source.pdf", 1)
+    result = PdfPreparationEngine().prepare(source, tmp_path / "parts", password="")
+    assert result.status == "NEEDS_REVIEW"
+    assert "tidak boleh kosong" in result.error

@@ -55,7 +55,8 @@ class UploadDocumentPage(ctk.CTkFrame):
             self,
             "UPLOAD EMPLOYEE DOCUMENT",
             "Scan, split/compress, archive, queue, dan upload PDF employee secara aman",
-        ).pack(fill="x", padx=SPACING["lg"], pady=(SPACING["md"], 8))
+            compact=True,
+        ).pack(fill="x", padx=SPACING["lg"], pady=(SPACING["sm"], 4))
 
         cards = ctk.CTkFrame(self, fg_color="transparent")
         cards.pack(fill="x", padx=SPACING["lg"])
@@ -64,7 +65,7 @@ class UploadDocumentPage(ctk.CTkFrame):
         accents = (COLORS["blue"], COLORS["blue"], COLORS["orange"], COLORS["success"], COLORS["danger"], COLORS["yellow"])
         for index, (label, accent) in enumerate(zip(labels, accents)):
             cards.grid_columnconfigure(index, weight=1)
-            card = StatCard(cards, label, accent)
+            card = StatCard(cards, label, accent, compact=True)
             card.grid(row=0, column=index, sticky="nsew", padx=3)
             self.cards[label] = card
 
@@ -74,29 +75,120 @@ class UploadDocumentPage(ctk.CTkFrame):
         self.source_var = ctk.StringVar(value=settings.upload_source_folder)
         self.archive_var = ctk.StringVar(value=settings.upload_archive_folder)
         self.mode_var = ctk.StringVar(value="Prepare & Upload")
-        ctk.CTkLabel(source_bar, text="SOURCE", font=(FONT_FAMILY, 10, "bold"), text_color=COLORS["muted"]).grid(row=0, column=0, sticky="w", padx=10, pady=(6, 0))
-        ctk.CTkEntry(source_bar, textvariable=self.source_var, height=34).grid(row=1, column=0, sticky="ew", padx=(10, 5), pady=(2, 7))
-        secondary_button(source_bar, "PILIH", self.choose_source, width=78, height=34).grid(row=1, column=1, padx=4)
-        ctk.CTkLabel(source_bar, text="ARCHIVE", font=(FONT_FAMILY, 10, "bold"), text_color=COLORS["muted"]).grid(row=0, column=2, sticky="w", padx=8, pady=(6, 0))
-        ctk.CTkEntry(source_bar, textvariable=self.archive_var, height=34).grid(row=1, column=2, sticky="ew", padx=5, pady=(2, 7))
-        secondary_button(source_bar, "PILIH", self.choose_archive, width=78, height=34).grid(row=1, column=3, padx=4)
-        ctk.CTkLabel(source_bar, text="MODE", font=(FONT_FAMILY, 10, "bold"), text_color=COLORS["muted"]).grid(row=0, column=4, sticky="w", padx=8, pady=(6, 0))
-        ctk.CTkOptionMenu(source_bar, variable=self.mode_var, values=list(MODE_MAP), width=180, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"]).grid(row=1, column=4, padx=(5, 10), pady=(2, 7))
+        self.use_nik_password_var = ctk.BooleanVar(value=True)
+        self.custom_pdf_password_var = ctk.StringVar()
+        self.attachment_description_var = ctk.StringVar(
+            value=settings.upload_attachment_description
+        )
+        field_height = 28
+        field_label_font = (FONT_FAMILY, 9, "bold")
+        field_button_font = (FONT_FAMILY, 10, "bold")
+        ctk.CTkLabel(source_bar, text="SOURCE", font=field_label_font, text_color=COLORS["muted"]).grid(row=0, column=0, sticky="w", padx=10, pady=(4, 0))
+        ctk.CTkEntry(source_bar, textvariable=self.source_var, height=field_height).grid(row=1, column=0, sticky="ew", padx=(10, 5), pady=(1, 5))
+        secondary_button(source_bar, "PILIH", self.choose_source, width=72, height=field_height, font=field_button_font).grid(row=1, column=1, padx=4)
+        ctk.CTkLabel(source_bar, text="ARCHIVE", font=field_label_font, text_color=COLORS["muted"]).grid(row=0, column=2, sticky="w", padx=8, pady=(4, 0))
+        ctk.CTkEntry(source_bar, textvariable=self.archive_var, height=field_height).grid(row=1, column=2, sticky="ew", padx=5, pady=(1, 5))
+        secondary_button(source_bar, "PILIH", self.choose_archive, width=72, height=field_height, font=field_button_font).grid(row=1, column=3, padx=4)
+        ctk.CTkLabel(source_bar, text="MODE", font=field_label_font, text_color=COLORS["muted"]).grid(row=0, column=4, sticky="w", padx=8, pady=(4, 0))
+        ctk.CTkOptionMenu(
+            source_bar, variable=self.mode_var, values=list(MODE_MAP), width=180,
+            height=field_height, font=field_button_font, dropdown_font=field_button_font,
+            fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
+        ).grid(row=1, column=4, padx=(5, 10), pady=(1, 5))
+        document_options = ctk.CTkFrame(source_bar, fg_color="transparent")
+        document_options.grid(row=2, column=0, columnspan=5, sticky="ew", padx=10, pady=(1, 6))
+        ctk.CTkLabel(
+            document_options,
+            text="CUSTOM PDF PASSWORD",
+            font=field_label_font,
+            text_color=COLORS["muted"],
+        ).grid(row=0, column=0, sticky="w", padx=(0, 8), pady=2)
+        self.custom_pdf_password_entry = ctk.CTkEntry(
+            document_options,
+            textvariable=self.custom_pdf_password_var,
+            placeholder_text="Enter a custom PDF password",
+            show="*",
+            width=390,
+            height=field_height,
+            state="disabled",
+        )
+        self.custom_pdf_password_entry.grid(row=0, column=1, sticky="w", pady=2)
+        self.pdf_password_visibility_button = secondary_button(
+            document_options,
+            "LIHAT",
+            self.toggle_pdf_password_visibility,
+            width=72,
+            height=field_height,
+            font=field_button_font,
+            state="disabled",
+        )
+        self.pdf_password_visibility_button.grid(row=0, column=2, padx=(6, 0), pady=2)
+        self.protect_pdf_checkbox = ctk.CTkCheckBox(
+            document_options,
+            text="GUNAKAN NIK SEBAGAI PASSWORD PDF",
+            variable=self.use_nik_password_var,
+            command=self._sync_pdf_password_mode,
+            font=field_label_font,
+            text_color=COLORS["navy"],
+            fg_color=COLORS["pink"],
+            hover_color=COLORS["pink_hover"],
+            checkbox_width=18,
+            checkbox_height=18,
+        )
+        self.protect_pdf_checkbox.grid(row=0, column=3, sticky="w", padx=(16, 0), pady=2)
+        self.pdf_password_error = ctk.CTkLabel(
+            document_options,
+            text="",
+            font=(FONT_FAMILY, 9),
+            text_color=COLORS["danger"],
+        )
+        self.pdf_password_error.grid(row=0, column=4, sticky="w", padx=(8, 0), pady=2)
+        ctk.CTkLabel(
+            document_options,
+            text="ATTACHMENT DESCRIPTION",
+            font=field_label_font,
+            text_color=COLORS["muted"],
+        ).grid(row=1, column=0, sticky="w", padx=(0, 8), pady=2)
+        self.attachment_description_entry = ctk.CTkEntry(
+            document_options,
+            textvariable=self.attachment_description_var,
+            placeholder_text="Description applied to every uploaded attachment",
+            width=390,
+            height=field_height,
+        )
+        self.attachment_description_entry.grid(row=1, column=1, sticky="w", pady=2)
+        self.attachment_description_error = ctk.CTkLabel(
+            document_options,
+            text="",
+            font=(FONT_FAMILY, 9),
+            text_color=COLORS["danger"],
+        )
+        self.attachment_description_error.grid(
+            row=1, column=2, columnspan=3, sticky="w", padx=(8, 0), pady=2
+        )
         source_bar.grid_columnconfigure(0, weight=2)
         source_bar.grid_columnconfigure(2, weight=2)
 
-        self.credential_panel = CredentialPanel(self, settings_service, lambda _payload: None)
+        self.credential_panel = CredentialPanel(
+            self,
+            settings_service,
+            lambda _payload: None,
+            compact=True,
+            section_title="LOGIN PEOPLESOFT",
+            always_remember_username=True,
+        )
         self.credential_panel.process_button.grid_remove()
         self.credential_panel.pack(fill="x", padx=SPACING["lg"], pady=4)
 
         actions = ctk.CTkFrame(self, fg_color="transparent")
         actions.pack(fill="x", padx=SPACING["lg"], pady=3)
-        self.scan_button = secondary_button(actions, "SCAN & PREVIEW", self.scan_preview, width=135)
-        self.start_button = primary_button(actions, "START PROCESS", self.start_process, width=130)
-        self.pause_button = secondary_button(actions, "PAUSE", self.pause_resume, width=85, state="disabled")
-        self.stop_button = secondary_button(actions, "STOP", self.stop, width=75, state="disabled")
-        self.retry_button = secondary_button(actions, "RETRY FAILED", self.retry_failed, width=115, state="disabled")
-        self.export_button = secondary_button(actions, "EXPORT REPORT", self.export_report, width=125, state="disabled")
+        compact_button = {"height": 34, "font": (FONT_FAMILY, 10, "bold")}
+        self.scan_button = secondary_button(actions, "SCAN & PREVIEW", self.scan_preview, width=125, **compact_button)
+        self.start_button = primary_button(actions, "START PROCESS", self.start_process, width=120, **compact_button)
+        self.pause_button = secondary_button(actions, "PAUSE", self.pause_resume, width=78, state="disabled", **compact_button)
+        self.stop_button = secondary_button(actions, "STOP", self.stop, width=68, state="disabled", **compact_button)
+        self.retry_button = secondary_button(actions, "RETRY FAILED", self.retry_failed, width=108, state="disabled", **compact_button)
+        self.export_button = secondary_button(actions, "EXPORT REPORT", self.export_report, width=116, state="disabled", **compact_button)
         for button in (self.scan_button, self.start_button, self.pause_button, self.stop_button, self.retry_button, self.export_button):
             button.pack(side="left", padx=(0, 6))
 
@@ -140,13 +232,19 @@ class UploadDocumentPage(ctk.CTkFrame):
             self.archive_var.set(selected)
             self._persist_paths()
 
-    def _persist_paths(self) -> None:
+    def _persist_paths(self, attachment_description: str | None = None) -> None:
         settings = self.settings_service.load()
+        description = (
+            settings.upload_attachment_description
+            if attachment_description is None
+            else attachment_description
+        )
         try:
             self.settings_service.save(replace(
                 settings,
                 upload_source_folder=self.source_var.get().strip(),
                 upload_archive_folder=self.archive_var.get().strip(),
+                upload_attachment_description=description,
             ))
         except ValueError:
             pass
@@ -160,6 +258,24 @@ class UploadDocumentPage(ctk.CTkFrame):
             messagebox.showerror("Archive Folder", "Pilih Archive Folder yang tersedia.")
             return None
         return source, archive
+
+    def _sync_pdf_password_mode(self) -> None:
+        use_nik = bool(self.use_nik_password_var.get())
+        state = "disabled" if use_nik else "normal"
+        self.custom_pdf_password_entry.configure(state=state, show="*")
+        self.pdf_password_visibility_button.configure(state=state, text="LIHAT")
+        self.pdf_password_error.configure(text="")
+        if not use_nik:
+            self.custom_pdf_password_entry.focus_set()
+
+    def toggle_pdf_password_visibility(self) -> None:
+        if bool(self.use_nik_password_var.get()):
+            return
+        hidden = self.custom_pdf_password_entry.cget("show") != ""
+        self.custom_pdf_password_entry.configure(show="" if hidden else "*")
+        self.pdf_password_visibility_button.configure(
+            text="SEMBUNYIKAN" if hidden else "LIHAT"
+        )
 
     def scan_preview(self) -> None:
         paths = self._paths()
@@ -182,16 +298,39 @@ class UploadDocumentPage(ctk.CTkFrame):
         paths = self._paths()
         if not paths or self.task_runner.running or self.upload_session.running:
             return
+        use_nik_password = bool(self.use_nik_password_var.get())
+        custom_password = None if use_nik_password else self.custom_pdf_password_var.get()
+        if custom_password == "":
+            self.pdf_password_error.configure(text="Custom password is required.")
+            self.custom_pdf_password_entry.focus_set()
+            return
+        self.pdf_password_error.configure(text="")
+        attachment_description = self.attachment_description_var.get().strip()
+        if not attachment_description:
+            self.attachment_description_error.configure(text="Description is required.")
+            self.attachment_description_entry.focus_set()
+            return
+        if len(attachment_description) > 200:
+            self.attachment_description_error.configure(text="Maximum 200 characters.")
+            self.attachment_description_entry.focus_set()
+            return
+        self.attachment_description_error.configure(text="")
         credentials = self._credentials() if mode == "PREPARE_AND_UPLOAD" else None
         if mode == "PREPARE_AND_UPLOAD" and credentials is None:
             return
+        self._persist_paths(attachment_description)
+        self.credential_panel.persist_username_choice()
         self.pending_credentials = credentials
         self.task_kind = "prepare"
         self._set_busy(True)
-        self._append_log(f"Mulai {self.mode_var.get()}")
+        password_mode = "NIK" if use_nik_password else "custom password"
+        self._append_log(f"Mulai {self.mode_var.get()}; password PDF menggunakan {password_mode}.")
         self.task_runner.start(lambda progress, cancel: self.preparation.prepare(
-            paths[0], paths[1], mode, progress, cancel
+            paths[0], paths[1], mode, progress, cancel,
+            protect_pdf=True, custom_password=custom_password,
+            attachment_description=attachment_description,
         ))
+        self.custom_pdf_password_var.set("")
 
     def _credentials(self) -> CredentialPayload | None:
         username = self.credential_panel.username_var.get().strip()
@@ -294,7 +433,10 @@ class UploadDocumentPage(ctk.CTkFrame):
                 self.refresh()
             elif event.kind == "automation_complete":
                 summary = event.payload
-                self._append_log(f"Upload selesai: {summary.success} success, {summary.failed} failed, {summary.verify_required} verify required.")
+                self._append_log(
+                    f"Upload selesai: {summary.success} success, {summary.warnings} warning, "
+                    f"{summary.failed} failed, {summary.verify_required} verify required."
+                )
                 self.progress.set(1)
                 self.refresh()
                 self.on_changed()
@@ -325,8 +467,11 @@ class UploadDocumentPage(ctk.CTkFrame):
         if self.batch_id is not None:
             rows = []
             for item in self.database.upload_queue(self.batch_id):
+                source_label = Path(item["source_path"]).name
+                if int(item.get("source_count", 1)) > 1:
+                    source_label = f'{item["source_count"]} PDFs ({source_label})'
                 rows.append([
-                    item["nik"], item["employee_name"], Path(item["source_path"]).name,
+                    item["nik"], item["employee_name"], source_label,
                     Path(item["archive_path"]).name, self._size(item["file_size"]), item["status"],
                     item["attempt_count"], item["error_message"] or "",
                 ])
@@ -338,6 +483,13 @@ class UploadDocumentPage(ctk.CTkFrame):
     def _set_busy(self, busy: bool, upload: bool = False) -> None:
         self.scan_button.configure(state="disabled" if busy else "normal")
         self.start_button.configure(state="disabled" if busy else "normal")
+        self.protect_pdf_checkbox.configure(state="disabled" if busy else "normal")
+        custom_state = (
+            "disabled" if busy or bool(self.use_nik_password_var.get()) else "normal"
+        )
+        self.custom_pdf_password_entry.configure(state=custom_state, show="*")
+        self.pdf_password_visibility_button.configure(state=custom_state, text="LIHAT")
+        self.attachment_description_entry.configure(state="disabled" if busy else "normal")
         self.stop_button.configure(state="normal" if busy else "disabled")
         self.pause_button.configure(state="normal" if busy and upload else "disabled")
         if not busy:
