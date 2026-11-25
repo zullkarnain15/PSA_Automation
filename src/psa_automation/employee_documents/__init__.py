@@ -14,6 +14,19 @@ from .reporting import UploadReportService
 from .peoplesoft import EmployeeDocumentPeopleSoftAdapter
 from .runner import DocumentUploadRunner, UploadSummary
 from .controller import UploadSessionController
+from .pdf_split import (
+    EXCEL_MAPPING,
+    FIXED_PAGES,
+    SPLIT_MODE_LABELS,
+    PdfSplitConfig,
+    PdfSplitError,
+    PdfSplitItem,
+    PdfSplitOutput,
+    PdfSplitPlan,
+    PdfSplitResult,
+    PdfSplitService,
+    size_to_bytes,
+)
 
 __all__ = [
     "EmployeeDocumentScanner",
@@ -35,4 +48,15 @@ __all__ = [
     "DocumentUploadRunner",
     "UploadSummary",
     "UploadSessionController",
+    "EXCEL_MAPPING",
+    "FIXED_PAGES",
+    "SPLIT_MODE_LABELS",
+    "PdfSplitConfig",
+    "PdfSplitError",
+    "PdfSplitItem",
+    "PdfSplitOutput",
+    "PdfSplitPlan",
+    "PdfSplitResult",
+    "PdfSplitService",
+    "size_to_bytes",
 ]

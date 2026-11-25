@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from tkinter import messagebox
 from typing import Any
@@ -9,9 +10,9 @@ import customtkinter as ctk
 from PIL import Image
 
 from psa_automation.database import Database
-from psa_automation.employee_documents import UploadReportService
-from psa_automation.services import ReportExportService
+from psa_automation.services import HistoryExportService
 from psa_automation.settings import SettingsService
+from psa_automation.workers import TaskEvent, TaskRunner
 
 from ..calendar_picker import CalendarPickerDialog
 from ..theme import COLORS, FONT_FAMILY, SPACING
@@ -25,10 +26,21 @@ STATUS_OPTIONS = (
     "FAILED", "CANCELLED", "VALIDATION_FAILED", "PREPARING", "READY",
     "UPLOADING", "VERIFY_REQUIRED", "NEEDS_REVIEW",
 )
+HISTORY_TABLE_LIMIT = 1000
 
 
 def selected_filter(value: str) -> str:
     return "" if value == ALL_OPTION else value
+
+
+def validate_date_range(date_from: str, date_to: str) -> tuple[str, str]:
+    start = "" if date_from == ALL_OPTION else date_from.strip()
+    end = "" if date_to == ALL_OPTION else date_to.strip()
+    start_date = date.fromisoformat(start) if start else None
+    end_date = date.fromisoformat(end) if end else None
+    if start_date and end_date and start_date > end_date:
+        raise ValueError("Tanggal Mulai tidak boleh lebih besar dari Tanggal Akhir.")
+    return start, end
 
 
 class HistoryPage(ctk.CTkFrame):
@@ -41,29 +53,34 @@ class HistoryPage(ctk.CTkFrame):
     ) -> None:
         super().__init__(parent, fg_color=COLORS["background"])
         self.database, self.settings_service = database, settings_service
+        self.task_runner = TaskRunner()
         PageHeader(self, "HISTORY", "Filter, detail audit, attempt history, dan export hasil").pack(fill="x", padx=SPACING["lg"], pady=(SPACING["lg"], 8))
         filters = ctk.CTkFrame(self, fg_color="transparent")
         filters.pack(fill="x", padx=SPACING["lg"], pady=(0, 8))
         self.variables: dict[str, ctk.StringVar] = {}
 
-        date_field = self._filter_field(filters, "TANGGAL")
-        self.variables["date"] = ctk.StringVar(value=ALL_OPTION)
-        ctk.CTkEntry(
-            date_field, textvariable=self.variables["date"], placeholder_text="Semua tanggal",
-            width=112, height=34, state="readonly",
-        ).pack(side="left")
         self.calendar_icon = None
         if calendar_icon_path and calendar_icon_path.is_file():
             with Image.open(calendar_icon_path) as icon_source:
                 self.calendar_icon = ctk.CTkImage(icon_source.copy(), size=(20, 20))
-        self.calendar_button = secondary_button(
-            date_field, "" if self.calendar_icon else "PILIH", self.open_calendar,
-            width=42 if self.calendar_icon else 62, height=34, image=self.calendar_icon,
-        )
-        self.calendar_button.pack(side="left", padx=(4, 0))
+        self.calendar_buttons: dict[str, ctk.CTkButton] = {}
+        for key, label in (("date_from", "TANGGAL MULAI"), ("date_to", "TANGGAL AKHIR")):
+            date_field = self._filter_field(filters, label)
+            self.variables[key] = ctk.StringVar(value=ALL_OPTION)
+            ctk.CTkEntry(
+                date_field, textvariable=self.variables[key], placeholder_text="Semua tanggal",
+                width=96, height=34, state="readonly",
+            ).pack(side="left")
+            button = secondary_button(
+                date_field, "" if self.calendar_icon else "PILIH",
+                lambda field_key=key: self.open_calendar(field_key),
+                width=38 if self.calendar_icon else 58, height=34, image=self.calendar_icon,
+            )
+            button.pack(side="left", padx=(3, 0))
+            self.calendar_buttons[key] = button
 
         for key, label, hint, width in (
-            ("nik", "NIK", "Cari NIK", 120),
+            ("nik", "NIK", "Cari NIK", 105),
         ):
             field = ctk.CTkFrame(filters, fg_color="transparent")
             field.pack(side="left", padx=(0, 6))
@@ -79,17 +96,20 @@ class HistoryPage(ctk.CTkFrame):
         self.variables["module"] = ctk.StringVar(value=ALL_OPTION)
         ctk.CTkOptionMenu(
             module_field, variable=self.variables["module"], values=list(MODULE_OPTIONS),
-            width=165, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
+            width=145, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
         ).pack()
         status_field = self._filter_field(filters, "STATUS")
         self.variables["status"] = ctk.StringVar(value=ALL_OPTION)
         ctk.CTkOptionMenu(
             status_field, variable=self.variables["status"], values=list(STATUS_OPTIONS),
-            width=140, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
+            width=125, height=34, fg_color=COLORS["blue"], button_color=COLORS["blue_hover"],
         ).pack()
         primary_button(filters, "FILTER", self.refresh, width=80).pack(side="left", padx=3)
         secondary_button(filters, "DETAIL", self.open_detail, width=80).pack(side="right", padx=3)
-        secondary_button(filters, "EXPORT EXCEL", self.export, width=120).pack(side="right", padx=3)
+        self.export_button = secondary_button(
+            filters, "EXPORT EXCEL", self.export, width=120,
+        )
+        self.export_button.pack(side="right", padx=3)
         self.summary = ctk.CTkLabel(filters, text="0 operasi", text_color=COLORS["muted"], font=(FONT_FAMILY, 10))
         self.summary.pack(side="right", padx=12)
         self.table = DataTable(self, [("id", "ID", 70), ("file", "SOURCE FILE", 170), ("row", "ROW / PART", 75), ("nik", "NIK", 135), ("name", "NAMA", 160), ("module", "MODULE", 145), ("status", "STATUS", 125), ("attempt", "ATTEMPT", 65), ("started", "STARTED", 150), ("finished", "FINISHED", 150), ("code", "ERROR CODE", 150), ("message", "ERROR MESSAGE", 220), ("screenshot", "SCREENSHOT", 210)])
@@ -97,7 +117,9 @@ class HistoryPage(ctk.CTkFrame):
         self.table.tree.bind("<Double-1>", lambda _event: self.open_detail())
         self.rows: list[dict[str, Any]] = []
         self.calendar_dialog: CalendarPickerDialog | None = None
+        self.calendar_field = ""
         self.refresh()
+        self.after(120, self.poll_events)
 
     @staticmethod
     def _filter_field(parent: Any, label: str) -> ctk.CTkFrame:
@@ -109,26 +131,52 @@ class HistoryPage(ctk.CTkFrame):
         ).pack(anchor="w")
         return field
 
-    def open_calendar(self) -> None:
+    def open_calendar(self, field_key: str) -> None:
         if self.calendar_dialog and self.calendar_dialog.winfo_exists():
             self.calendar_dialog.lift()
             self.calendar_dialog.focus_force()
             return
+        self.calendar_field = field_key
         self.calendar_dialog = CalendarPickerDialog(
-            self, self.variables["date"].get(), self.set_date_filter,
+            self,
+            self.variables[field_key].get(),
+            lambda value, key=field_key: self.set_date_filter(key, value),
         )
 
-    def set_date_filter(self, value: str) -> None:
-        self.variables["date"].set(value or ALL_OPTION)
+    def set_date_filter(self, field_key: str, value: str) -> None:
+        self.variables[field_key].set(value or ALL_OPTION)
+
+    def _active_filters(self) -> dict[str, str]:
+        date_from, date_to = validate_date_range(
+            self.variables["date_from"].get(), self.variables["date_to"].get(),
+        )
+        return {
+            "date_from": date_from,
+            "date_to": date_to,
+            "module": selected_filter(self.variables["module"].get().strip()),
+            "status": selected_filter(self.variables["status"].get().strip()),
+            "nik": self.variables["nik"].get().strip(),
+        }
+
+    def _search(self, limit: int | None) -> list[dict[str, Any]]:
+        filters = self._active_filters()
+        return self.database.search_history(
+            date_from=filters["date_from"],
+            date_to=filters["date_to"],
+            module=filters["module"],
+            status=filters["status"],
+            nik_masked=filters["nik"],
+            limit=limit,
+        )
 
     def refresh(self) -> None:
-        self.rows = self.database.search_history(
-            date_text=selected_filter(self.variables["date"].get().strip()),
-            module=selected_filter(self.variables["module"].get().strip()),
-            status=selected_filter(self.variables["status"].get().strip()),
-            nik_masked=self.variables["nik"].get().strip(),
-        )
-        self.summary.configure(text=f"{len(self.rows)} operasi")
+        try:
+            self.rows = self._search(HISTORY_TABLE_LIMIT)
+        except ValueError as exc:
+            messagebox.showerror("Filter tanggal", str(exc), parent=self)
+            return
+        suffix = "+" if len(self.rows) == HISTORY_TABLE_LIMIT else ""
+        self.summary.configure(text=f"{len(self.rows)}{suffix} operasi")
         self.table.replace([[r["display_id"], r["source_filename"], r["row_or_part"], r["nik_display"], r["employee_name"], r["module"], r["status"], r["attempt_count"], r["started_at"] or "-", r["finished_at"] or "-", r["error_code"] or "-", r["error_message"] or "-", r["screenshot_path"] or "-"] for r in self.rows])
 
     def _selected(self) -> dict[str, Any] | None:
@@ -138,15 +186,54 @@ class HistoryPage(ctk.CTkFrame):
         return next((item for item in self.rows if item["display_id"] == values[0]), None)
 
     def export(self) -> None:
-        chosen = self._selected()
-        batch_id = int(chosen["batch_id"]) if chosen else None
-        if batch_id is None: messagebox.showinfo("Export", "Pilih satu operasi terlebih dahulu."); return
+        if self.task_runner.running:
+            return
+        try:
+            filters = self._active_filters()
+        except ValueError as exc:
+            messagebox.showerror("Filter tanggal", str(exc), parent=self)
+            return
         folder = Path(self.settings_service.load().report_folder or "reports")
-        if chosen["module"] == "UPLOAD_DOCUMENT":
-            path = UploadReportService(self.database).export(batch_id, folder)
-        else:
-            path = ReportExportService(self.database).export_batch(batch_id, folder)
-        messagebox.showinfo("Export selesai", f"File tersimpan:\n{path}")
+        self.export_button.configure(state="disabled", text="EXPORTING...")
+        self.summary.configure(text="Menyiapkan export...")
+
+        def work(_progress: Any, _cancel: Any) -> tuple[Path, int]:
+            rows = self.database.search_history(
+                date_from=filters["date_from"],
+                date_to=filters["date_to"],
+                module=filters["module"],
+                status=filters["status"],
+                nik_masked=filters["nik"],
+                limit=None,
+            )
+            path = HistoryExportService().export(rows, folder, filters)
+            return path, len(rows)
+
+        self.task_runner.start(work)
+
+    def poll_events(self) -> None:
+        while not self.task_runner.events.empty():
+            event: TaskEvent = self.task_runner.events.get_nowait()
+            if event.kind == "success":
+                path, count = event.payload
+                self.export_button.configure(state="normal", text="EXPORT EXCEL")
+                self.refresh()
+                messagebox.showinfo(
+                    "Export selesai", f"{count} data tersimpan:\n{path}", parent=self,
+                )
+            elif event.kind == "error":
+                exc, _trace = event.payload
+                self.export_button.configure(state="normal", text="EXPORT EXCEL")
+                self.refresh()
+                if str(exc) == "Tidak ada data untuk diekspor.":
+                    messagebox.showinfo("Export", str(exc), parent=self)
+                else:
+                    messagebox.showerror("Export gagal", str(exc), parent=self)
+        if self.winfo_exists():
+            self.after(120, self.poll_events)
+
+    def shutdown(self) -> None:
+        self.task_runner.token.cancel()
 
     def open_detail(self) -> None:
         chosen = self._selected()

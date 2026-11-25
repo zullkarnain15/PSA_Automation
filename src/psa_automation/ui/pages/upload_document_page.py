@@ -12,6 +12,7 @@ from psa_automation.employee_documents import (
     DocumentPreparationService,
     UploadReportService,
     UploadSessionController,
+    size_to_bytes,
 )
 from psa_automation.peoplesoft import CredentialPayload
 from psa_automation.peoplesoft.browser import find_installed_edge
@@ -19,6 +20,7 @@ from psa_automation.settings import SettingsService
 from psa_automation.workers import TaskEvent, TaskRunner
 
 from ..login_panel import CredentialPanel
+from ..pdf_split_dialog import PdfSplitDialog
 from ..theme import COLORS, FONT_FAMILY, RADIUS, SPACING
 from ..widgets import DataTable, PageHeader, StatCard, primary_button, secondary_button
 
@@ -50,6 +52,7 @@ class UploadDocumentPage(ctk.CTkFrame):
         self.task_kind = ""
         self.pending_credentials: CredentialPayload | None = None
         self.paused = False
+        self.pdf_split_dialog: PdfSplitDialog | None = None
 
         PageHeader(
             self,
@@ -80,6 +83,8 @@ class UploadDocumentPage(ctk.CTkFrame):
         self.attachment_description_var = ctk.StringVar(
             value=settings.upload_attachment_description
         )
+        self.split_size_var = ctk.StringVar(value=settings.upload_split_size_value)
+        self.split_unit_var = ctk.StringVar(value=settings.upload_split_size_unit)
         field_height = 28
         field_label_font = (FONT_FAMILY, 9, "bold")
         field_button_font = (FONT_FAMILY, 10, "bold")
@@ -166,6 +171,42 @@ class UploadDocumentPage(ctk.CTkFrame):
         self.attachment_description_error.grid(
             row=1, column=2, columnspan=3, sticky="w", padx=(8, 0), pady=2
         )
+        ctk.CTkLabel(
+            document_options,
+            text="MAXIMUM SPLIT SIZE",
+            font=field_label_font,
+            text_color=COLORS["muted"],
+        ).grid(row=2, column=0, sticky="w", padx=(0, 8), pady=2)
+        ctk.CTkEntry(
+            document_options,
+            textvariable=self.split_size_var,
+            width=110,
+            height=field_height,
+        ).grid(row=2, column=1, sticky="w", pady=2)
+        ctk.CTkOptionMenu(
+            document_options,
+            variable=self.split_unit_var,
+            values=["KB", "MB"],
+            width=78,
+            height=field_height,
+            fg_color=COLORS["blue"],
+            button_color=COLORS["blue_hover"],
+        ).grid(row=2, column=1, sticky="w", padx=(116, 0), pady=2)
+        self.split_size_error = ctk.CTkLabel(
+            document_options,
+            text="",
+            font=(FONT_FAMILY, 9),
+            text_color=COLORS["danger"],
+        )
+        self.split_size_error.grid(row=2, column=2, sticky="w", padx=(8, 0), pady=2)
+        secondary_button(
+            document_options,
+            "PDF SPLIT FIXED / EXCEL",
+            self.open_pdf_split,
+            width=190,
+            height=field_height,
+            font=field_button_font,
+        ).grid(row=2, column=3, columnspan=2, sticky="e", padx=(16, 0), pady=2)
         source_bar.grid_columnconfigure(0, weight=2)
         source_bar.grid_columnconfigure(2, weight=2)
 
@@ -245,6 +286,8 @@ class UploadDocumentPage(ctk.CTkFrame):
                 upload_source_folder=self.source_var.get().strip(),
                 upload_archive_folder=self.archive_var.get().strip(),
                 upload_attachment_description=description,
+                upload_split_size_value=self.split_size_var.get().strip(),
+                upload_split_size_unit=self.split_unit_var.get(),
             ))
         except ValueError:
             pass
@@ -285,6 +328,22 @@ class UploadDocumentPage(ctk.CTkFrame):
         self._set_busy(True)
         self.task_runner.start(lambda progress, cancel: self.preparation.scan(paths[0]))
 
+    def open_pdf_split(self) -> None:
+        if self.pdf_split_dialog and self.pdf_split_dialog.winfo_exists():
+            self.pdf_split_dialog.lift()
+            self.pdf_split_dialog.focus_force()
+            return
+        archive_value = self.archive_var.get().strip()
+        archive = Path(archive_value) if archive_value else Path.cwd() / "Upload_Staging"
+        output_root = archive.parent / "PDF_Split"
+        output_root.mkdir(parents=True, exist_ok=True)
+        self.pdf_split_dialog = PdfSplitDialog(self, output_root, self._use_split_output)
+
+    def _use_split_output(self, batch_folder: Path) -> None:
+        self.source_var.set(str(batch_folder))
+        self._persist_paths()
+        self._append_log(f"PDF Split output dipasang sebagai Source Folder: {batch_folder}")
+
     def start_process(self) -> None:
         mode = MODE_MAP[self.mode_var.get()]
         if mode == "UPLOAD_PREPARED":
@@ -315,6 +374,14 @@ class UploadDocumentPage(ctk.CTkFrame):
             self.attachment_description_entry.focus_set()
             return
         self.attachment_description_error.configure(text="")
+        try:
+            split_max_bytes = size_to_bytes(
+                self.split_size_var.get(), self.split_unit_var.get(),
+            )
+        except ValueError as exc:
+            self.split_size_error.configure(text=str(exc))
+            return
+        self.split_size_error.configure(text="")
         credentials = self._credentials() if mode == "PREPARE_AND_UPLOAD" else None
         if mode == "PREPARE_AND_UPLOAD" and credentials is None:
             return
@@ -329,6 +396,7 @@ class UploadDocumentPage(ctk.CTkFrame):
             paths[0], paths[1], mode, progress, cancel,
             protect_pdf=True, custom_password=custom_password,
             attachment_description=attachment_description,
+            split_max_bytes=split_max_bytes,
         ))
         self.custom_pdf_password_var.set("")
 
@@ -507,6 +575,9 @@ class UploadDocumentPage(ctk.CTkFrame):
         self._clear_pending_credentials()
         self.task_runner.token.cancel()
         self.upload_session.close()
+        if self.pdf_split_dialog and self.pdf_split_dialog.winfo_exists():
+            self.pdf_split_dialog.runner.token.cancel()
+            self.pdf_split_dialog.destroy()
 
     def _clear_pending_credentials(self) -> None:
         if self.pending_credentials is not None:

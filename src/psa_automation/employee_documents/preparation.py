@@ -10,7 +10,7 @@ from typing import Callable
 
 from psa_automation.database import Database
 
-from .pdf_engine import PdfPreparationEngine
+from .pdf_engine import MAX_UPLOAD_BYTES, PdfPreparationEngine
 from .scanner import EmployeeDocumentScanner, ScanResult, SourcePdf
 
 
@@ -101,6 +101,7 @@ class DocumentPreparationService:
         protect_pdf: bool = False,
         custom_password: str | None = None,
         attachment_description: str = "",
+        split_max_bytes: int | None = None,
     ) -> PreparationSummary:
         if custom_password is not None and not protect_pdf:
             raise ValueError("Custom password requires PDF protection.")
@@ -109,6 +110,8 @@ class DocumentPreparationService:
         attachment_description = attachment_description.strip()
         if len(attachment_description) > 200:
             raise ValueError("Attachment description maksimal 200 karakter.")
+        if split_max_bytes is not None and split_max_bytes < 1:
+            raise ValueError("Maximum File Size harus lebih besar dari nol.")
         password_mode = (
             "CUSTOM" if custom_password is not None
             else "NIK" if protect_pdf
@@ -130,6 +133,11 @@ class DocumentPreparationService:
         self.database.save_upload_scan_issues(batch_id, result.issues)
         reused = needs_review = ready_parts = 0
         total = max(1, len(bundles))
+        engine = (
+            self.engine
+            if split_max_bytes is None or split_max_bytes == self.engine.max_bytes
+            else PdfPreparationEngine(split_max_bytes)
+        )
 
         for index, source in enumerate(bundles, start=1):
             if cancel_event and cancel_event.is_set():
@@ -154,7 +162,7 @@ class DocumentPreparationService:
                 ready_parts += len(reusable["parts"])
                 continue
             with tempfile.TemporaryDirectory(prefix="psa-upload-") as temporary:
-                prepared = self.engine.prepare_many(
+                prepared = engine.prepare_many(
                     tuple(item.source_path for item in source.documents),
                     Path(temporary),
                     password=(
@@ -170,10 +178,23 @@ class DocumentPreparationService:
                     needs_review += 1
                     continue
                 employee_archive = archive_root / source_root.name / source.employee_folder.name
-                self.database.archive_prepared_upload_document(
-                    batch_id, source, prepared.parts, employee_archive
+                upload_ready = all(part.size_bytes <= MAX_UPLOAD_BYTES for part in prepared.parts)
+                part_status = "READY" if upload_ready else "NEEDS_REVIEW"
+                error_code = None if upload_ready else "UPLOAD_LIMIT_EXCEEDED"
+                error_message = None if upload_ready else (
+                    f"Hasil split memenuhi batas pilihan user, tetapi melebihi batas upload "
+                    f"PeopleSoft {MAX_UPLOAD_BYTES:,} byte."
                 )
-                ready_parts += len(prepared.parts)
+                self.database.archive_prepared_upload_document(
+                    batch_id, source, prepared.parts, employee_archive,
+                    part_status=part_status,
+                    error_code=error_code,
+                    error_message=error_message,
+                )
+                if upload_ready:
+                    ready_parts += len(prepared.parts)
+                else:
+                    needs_review += 1
         else:
             self.database.finish_upload_preparation(batch_id, "READY")
 

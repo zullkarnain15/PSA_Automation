@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,31 @@ class ClosingConnection(sqlite3.Connection):
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def local_date_range_utc_bounds(
+    date_from: str = "",
+    date_to: str = "",
+) -> tuple[str | None, str | None]:
+    """Convert inclusive local calendar dates to UTC [start, end) ISO bounds."""
+    start_date = date.fromisoformat(date_from) if date_from else None
+    end_date = date.fromisoformat(date_to) if date_to else None
+    if start_date and end_date and start_date > end_date:
+        raise ValueError("Tanggal Mulai tidak boleh lebih besar dari Tanggal Akhir.")
+    # Thailand uses UTC+07:00 year-round and does not observe daylight saving time.
+    local_zone = timezone(timedelta(hours=7), name="Asia/Bangkok")
+    start = (
+        datetime.combine(start_date, time.min, local_zone).astimezone(timezone.utc)
+        if start_date else None
+    )
+    end = (
+        datetime.combine(end_date + timedelta(days=1), time.min, local_zone).astimezone(timezone.utc)
+        if end_date else None
+    )
+    return (
+        start.isoformat(timespec="seconds") if start else None,
+        end.isoformat(timespec="seconds") if end else None,
+    )
 
 
 class Database:
@@ -328,11 +353,13 @@ class Database:
         self,
         *,
         date_text: str = "",
+        date_from: str = "",
+        date_to: str = "",
         batch_id: int | None = None,
         module: str = "",
         status: str = "",
         nik_masked: str = "",
-        limit: int = 1000,
+        limit: int | None = 1000,
     ) -> list[dict[str, Any]]:
         query = """SELECT o.*, b.source_filename, b.imported_at, r.source_row_number,
                           r.nik_masked, r.nik_value, r.normalized_data_json
@@ -344,6 +371,14 @@ class Database:
         if date_text:
             query += " AND substr(b.imported_at,1,10)=?"
             params.append(date_text)
+        else:
+            start_utc, end_utc = local_date_range_utc_bounds(date_from, date_to)
+            if start_utc:
+                query += " AND b.imported_at>=?"
+                params.append(start_utc)
+            if end_utc:
+                query += " AND b.imported_at<?"
+                params.append(end_utc)
         if batch_id is not None:
             query += " AND b.id=?"
             params.append(batch_id)
@@ -356,8 +391,10 @@ class Database:
         if nik_masked:
             query += " AND (r.nik_value LIKE ? OR r.nik_masked LIKE ?)"
             params.extend((f"%{nik_masked}%", f"%{nik_masked}%"))
-        query += " ORDER BY o.id DESC LIMIT ?"
-        params.append(limit)
+        query += " ORDER BY o.id DESC"
+        if limit is not None:
+            query += " LIMIT ?"
+            params.append(limit)
         with self.connect() as connection:
             rows = connection.execute(query, params).fetchall()
         result: list[dict[str, Any]] = []
@@ -395,16 +432,24 @@ class Database:
         self,
         *,
         date_text: str = "",
+        date_from: str = "",
+        date_to: str = "",
         module: str = "",
         status: str = "",
         nik_masked: str = "",
-        limit: int = 1000,
+        limit: int | None = 1000,
     ) -> list[dict[str, Any]]:
         """Return BPJS and Upload Document activity in one normalized history feed."""
         rows: list[dict[str, Any]] = []
+        start_utc, end_utc = (
+            (None, None)
+            if date_text else local_date_range_utc_bounds(date_from, date_to)
+        )
         if module != "UPLOAD_DOCUMENT":
             bpjs = self.search_operations(
                 date_text=date_text,
+                date_from=date_from,
+                date_to=date_to,
                 module=module,
                 status=status,
                 nik_masked=nik_masked,
@@ -436,11 +481,20 @@ class Database:
             if date_text:
                 query += " AND substr(b.created_at,1,10)=?"
                 params.append(date_text)
+            else:
+                if start_utc:
+                    query += " AND b.created_at>=?"
+                    params.append(start_utc)
+                if end_utc:
+                    query += " AND b.created_at<?"
+                    params.append(end_utc)
             if status:
                 query += " AND p.status=?"
                 params.append(status)
-            query += " ORDER BY p.id DESC LIMIT ?"
-            params.append(limit)
+            query += " ORDER BY p.id DESC"
+            if limit is not None:
+                query += " LIMIT ?"
+                params.append(limit)
             with self.connect() as connection:
                 parts = [dict(row) for row in connection.execute(query, params).fetchall()]
             for item in parts:
@@ -470,6 +524,13 @@ class Database:
             if date_text:
                 issue_query += " AND substr(b.created_at,1,10)=?"
                 issue_params.append(date_text)
+            else:
+                if start_utc:
+                    issue_query += " AND b.created_at>=?"
+                    issue_params.append(start_utc)
+                if end_utc:
+                    issue_query += " AND b.created_at<?"
+                    issue_params.append(end_utc)
             if status:
                 issue_query += " AND d.status=?"
                 issue_params.append(status)
@@ -503,6 +564,13 @@ class Database:
             if date_text:
                 scan_query += " AND substr(b.created_at,1,10)=?"
                 scan_params.append(date_text)
+            else:
+                if start_utc:
+                    scan_query += " AND b.created_at>=?"
+                    scan_params.append(start_utc)
+                if end_utc:
+                    scan_query += " AND b.created_at<?"
+                    scan_params.append(end_utc)
             if status and status != "NEEDS_REVIEW":
                 scan_query += " AND 1=0"
             with self.connect() as connection:
@@ -530,7 +598,7 @@ class Database:
                     })
 
         rows.sort(key=lambda item: (item.get("sort_at") or "", item["history_key"]), reverse=True)
-        return rows[:limit]
+        return rows if limit is None else rows[:limit]
 
     def upload_history_detail(self, record_type: str, record_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
@@ -791,7 +859,15 @@ class Database:
             return document_id
 
     def archive_prepared_upload_document(
-        self, batch_id: int, source: Any, prepared_parts: Any, archive_folder: Path
+        self,
+        batch_id: int,
+        source: Any,
+        prepared_parts: Any,
+        archive_folder: Path,
+        *,
+        part_status: str = "READY",
+        error_code: str | None = None,
+        error_message: str | None = None,
     ) -> int:
         archive_folder.mkdir(parents=True, exist_ok=True)
         created_files: list[Path] = []
@@ -841,15 +917,16 @@ class Database:
                         """INSERT INTO document_parts(
                             document_id, nik, part_number, archive_path, file_size, page_from,
                             page_to, status, created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'READY', ?, ?)""",
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             document_id, source.nik, part_number, str(target), target.stat().st_size,
-                            part.page_from, part.page_to, now, now,
+                            part.page_from, part.page_to, part_status, now, now,
                         ),
                     )
                 connection.execute(
-                    "UPDATE employee_documents SET status='READY', updated_at=? WHERE id=?",
-                    (now, document_id),
+                    """UPDATE employee_documents
+                       SET status=?, error_code=?, error_message=?, updated_at=? WHERE id=?""",
+                    (part_status, error_code, error_message, now, document_id),
                 )
                 return document_id
         except Exception:

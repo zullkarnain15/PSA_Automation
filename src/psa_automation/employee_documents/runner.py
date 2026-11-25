@@ -9,6 +9,8 @@ from typing import Any, Callable
 from psa_automation.database import Database
 from psa_automation.peoplesoft.errors import AutomationError
 
+from .pdf_engine import MAX_UPLOAD_BYTES
+
 
 @dataclass(slots=True)
 class UploadSummary:
@@ -56,10 +58,28 @@ class DocumentUploadRunner:
             attachment_submitted = False
             description_warning = ""
             try:
+                archive_path = Path(part["archive_path"])
+                if not archive_path.is_file():
+                    self.database.finish_upload_part(
+                        part["id"], attempt, "FAILED", "UPLOAD_FILE_MISSING",
+                        "File prepared tidak ditemukan; jalankan preparation kembali.",
+                    )
+                    summary.processed += 1
+                    summary.failed += 1
+                    continue
+                actual_size = archive_path.stat().st_size
+                if actual_size > MAX_UPLOAD_BYTES:
+                    self.database.finish_upload_part(
+                        part["id"], attempt, "FAILED", "UPLOAD_LIMIT_EXCEEDED",
+                        f"Ukuran aktual {actual_size} byte melebihi batas upload "
+                        f"PeopleSoft {MAX_UPLOAD_BYTES} byte.",
+                    )
+                    summary.processed += 1
+                    summary.failed += 1
+                    continue
                 if current_nik != part["nik"]:
                     self.adapter.open_employee(part["nik"])
                     current_nik = part["nik"]
-                archive_path = Path(part["archive_path"])
                 self.adapter.upload_attachment(archive_path)
                 attachment_submitted = True
                 description_filled = False

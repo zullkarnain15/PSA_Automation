@@ -10,6 +10,10 @@ Source dibaca read-only dari folder `NIK_NAMA KARYAWAN`, termasuk PDF dalam subf
 
 PDF diproses memakai PyMuPDF dengan batas internal `1.050.000` byte. Seluruh PDF pada folder employee digabung berurutan berdasarkan nama/path, lalu halaman dipaketkan sebanyak mungkin ke setiap part. PDF besar otomatis di-split dan sisa halamannya boleh bergabung dengan PDF berikutnya. Halaman tunggal yang terlalu besar dioptimasi secara terkontrol. Checkbox **GUNAKAN NIK SEBAGAI PASSWORD PDF** aktif secara default sehingga setiap output dienkripsi AES-256 memakai NIK folder. Jika centang dilepas, field custom password menjadi aktif dan wajib diisi. Ukuran, password, jumlah halaman, dan integritas output selalu divalidasi ulang. Hasil yang tidak memenuhi batas/kualitas ditandai `NEEDS_REVIEW` dan tidak di-upload.
 
+Maximum Split Size dapat diatur dalam KB atau MB (`1 MB = 1.000.000 byte`). Batas split pilihan user tidak mengubah hard limit upload PeopleSoft `1.050.000` byte. Output yang memenuhi batas split tetapi masih melebihi hard limit diarsipkan sebagai `NEEDS_REVIEW` dan tidak masuk queue `READY`. Ukuran file diperiksa kembali sesaat sebelum upload untuk mencegah file yang berubah setelah preparation ikut terkirim.
+
+Tombol **PDF SPLIT FIXED / EXCEL** membuka preparation tool untuk master PDF. **Split by Fixed Pages** mendukung jumlah halaman tetap dengan mapping `NIK`/`NAMA` opsional. **Split by Excel Mapping** memakai `NIK`, `NAMA`, `START_PAGE`, dan `END_PAGE`, memblokir overlap, duplicate NIK, range invalid, serta unmapped page yang belum disetujui. Output mapped dibuat di `<workspace>/PDF_Split/<mode>/Batch_.../NIK_NAMA/`; tombol **USE AS UPLOAD SOURCE** hanya mengarahkan folder tersebut ke Source Folder dan tidak memulai upload. Split tanpa employee mapping menghasilkan nama generic dan tidak dianggap siap upload. Report tetap menggunakan **EXPORT REPORT** existing setelah preparation membuat upload queue; tidak ada Split Report Excel terpisah.
+
 Arsip permanen memakai pola berikut dan tidak menimpa hasil lama:
 
 ```text
@@ -86,9 +90,9 @@ Saat startup, operasi lama `PROCESSING` dipulihkan menjadi `FAILED / INTERRUPTED
 
 ## History, Dashboard, export, dan screenshot
 
-Dashboard membaca SQLite nyata dan menampilkan file terakhir, seluruh status, serta progres terpisah kedua modul. History menggabungkan BPJS Kesehatan, BPJS Data IDN, dan Upload Document; seluruhnya dapat difilter menurut tanggal, module, status, dan NIK penuh. Detail BPJS menampilkan source/existing/applied/verification dan field audit, sedangkan detail Upload Document menampilkan source, arsip, part, ukuran, status, error, serta attempt history.
+Dashboard membaca SQLite nyata dan menampilkan file terakhir, seluruh status, serta progres terpisah kedua modul. History menggabungkan BPJS Kesehatan, BPJS Data IDN, dan Upload Document; seluruhnya dapat difilter menurut rentang Tanggal Mulai/Tanggal Akhir, module, status, dan NIK penuh. Kedua tanggal memakai calendar picker existing, mendukung salah satu batas dikosongkan, dan dihitung sebagai tanggal kalender Asia/Bangkok yang inklusif. Detail BPJS menampilkan source/existing/applied/verification dan field audit, sedangkan detail Upload Document menampilkan source, arsip, part, ukuran, status, error, serta attempt history.
 
-**EXPORT EXCEL** membuat `PSA_Automation_Result_YYYYMMDD_HHMMSS.xlsx` di folder report dengan sheet `Summary` dan `Results`. Export memuat NIK penuh sesuai kebutuhan operasional, tetapi tidak memuat credential, cookie, session token, KTP/KK lengkap, atau field sensitif lain.
+**EXPORT EXCEL** pada History tidak memerlukan pemilihan baris dan membuat `PSA_History_YYYYMMDD_HHMMSS.xlsx` berdasarkan seluruh hasil filter aktif. Sheet `Summary` mencatat filter dan jumlah data, sedangkan sheet `History` memuat hasil gabungan BPJS dan Upload Document. Export memuat NIK penuh sesuai kebutuhan operasional, tetapi tidak memuat credential, cookie, session token, KTP/KK lengkap, atau field sensitif lain.
 
 Screenshot kegagalan tersimpan di folder Settings (default `screenshots/`) dengan nama aman. Untuk kegagalan login, password field dikosongkan sebelum capture.
 

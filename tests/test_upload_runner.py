@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pymupdf as fitz
 
-from psa_automation.employee_documents import DocumentPreparationService, DocumentUploadRunner
+from psa_automation.employee_documents import (
+    MAX_UPLOAD_BYTES,
+    DocumentPreparationService,
+    DocumentUploadRunner,
+)
 from psa_automation.peoplesoft.errors import AutomationError
 
 
@@ -97,3 +101,19 @@ def test_unexpected_employee_search_error_before_upload_is_retryable(database, t
     assert result.verify_required == 0
     assert database.upload_queue(batch)[0]["status"] == "FAILED"
     assert database.retry_failed_uploads(batch) == 1
+
+
+def test_upload_runner_blocks_file_that_changed_above_peoplesoft_limit(database, tmp_path: Path) -> None:
+    batch = prepared_batch(database, tmp_path)
+    queued = database.upload_queue(batch)[0]
+    archive = Path(queued["archive_path"])
+    archive.write_bytes(archive.read_bytes() + b"x" * (MAX_UPLOAD_BYTES + 1))
+    adapter = FakeUploadAdapter()
+
+    result = DocumentUploadRunner(database, adapter).run(batch)
+    refreshed = database.upload_queue(batch)[0]
+
+    assert result.failed == 1
+    assert refreshed["status"] == "FAILED"
+    assert refreshed["error_code"] == "UPLOAD_LIMIT_EXCEEDED"
+    assert not any(call[0] == "upload" for call in adapter.calls if isinstance(call, tuple))

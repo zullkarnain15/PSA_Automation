@@ -50,6 +50,8 @@ def test_settings_save_load(tmp_path: Path) -> None:
         remembered_username="operator.ps",
         remember_username=True,
         upload_attachment_description="Employee document",
+        upload_split_size_value="800",
+        upload_split_size_unit="KB",
     )
     service.save(settings)
     loaded = service.load()
@@ -57,6 +59,8 @@ def test_settings_save_load(tmp_path: Path) -> None:
     assert loaded.header_row == 4
     assert loaded.remembered_username == "operator.ps"
     assert loaded.upload_attachment_description == "Employee document"
+    assert loaded.upload_split_size_value == "800"
+    assert loaded.upload_split_size_unit == "KB"
 
 
 def test_settings_defaults() -> None:
@@ -65,6 +69,8 @@ def test_settings_defaults() -> None:
     assert settings.header_row == 2
     assert settings.conflict_policy == "overwrite"
     assert settings.browser_mode == "visible"
+    assert settings.upload_split_size_value == "1.05"
+    assert settings.upload_split_size_unit == "MB"
 
 
 def test_masking_sensitive_values() -> None:

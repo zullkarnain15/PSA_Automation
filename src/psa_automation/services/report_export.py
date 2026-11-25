@@ -64,3 +64,73 @@ class ReportExportService:
         workbook.save(output)
         return output
 
+
+class HistoryExportService:
+    """Export the normalized History feed using the same active filters as the UI."""
+
+    def export(
+        self,
+        rows: list[dict[str, object]],
+        folder: Path,
+        filters: dict[str, str],
+        now: datetime | None = None,
+    ) -> Path:
+        if not rows:
+            raise ValueError("Tidak ada data untuk diekspor.")
+        timestamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+        folder.mkdir(parents=True, exist_ok=True)
+        output = folder / f"PSA_History_{timestamp}.xlsx"
+        workbook = Workbook()
+        summary = workbook.active
+        summary.title = "Summary"
+        summary.append(["Filter", "Value"])
+        summary.append(["Tanggal Mulai", filters.get("date_from") or "SEMUA"])
+        summary.append(["Tanggal Akhir", filters.get("date_to") or "SEMUA"])
+        summary.append(["NIK", filters.get("nik") or "SEMUA"])
+        summary.append(["Modul", filters.get("module") or "SEMUA"])
+        summary.append(["Status", filters.get("status") or "SEMUA"])
+        summary.append(["Total Data", len(rows)])
+        summary.append([])
+        summary.append(["Module", "Status", "Total"])
+        counts = Counter((str(row.get("module") or ""), str(row.get("status") or "")) for row in rows)
+        for (module, status), total in sorted(counts.items()):
+            summary.append([module, status, total])
+
+        results = workbook.create_sheet("History")
+        results.append([
+            "ID", "Record Type", "Batch ID", "Source File", "Row / Part", "NIK", "Nama",
+            "Module", "Status", "Attempt", "Started", "Finished", "Error Code",
+            "Error Message", "Screenshot",
+        ])
+        for row in rows:
+            results.append([
+                row.get("display_id") or "",
+                row.get("record_type") or "",
+                row.get("batch_id") or "",
+                row.get("source_filename") or "",
+                row.get("row_or_part") or "",
+                row.get("nik_display") or "",
+                row.get("employee_name") or "",
+                row.get("module") or "",
+                row.get("status") or "",
+                row.get("attempt_count") or 0,
+                row.get("started_at") or "",
+                row.get("finished_at") or "",
+                row.get("error_code") or "",
+                row.get("error_message") or "",
+                row.get("screenshot_path") or "",
+            ])
+        for sheet in (summary, results):
+            for cell in sheet[1]:
+                cell.font = Font(bold=True, color="FFFFFF")
+                cell.fill = PatternFill("solid", fgColor="071D49")
+            sheet.freeze_panes = "A2"
+            sheet.auto_filter.ref = sheet.dimensions
+            for column in sheet.columns:
+                letter = column[0].column_letter
+                sheet.column_dimensions[letter].width = min(
+                    50, max(12, max(len(str(cell.value or "")) for cell in column) + 2),
+                )
+        workbook.save(output)
+        return output
+

@@ -20,6 +20,8 @@ class AppSettings:
     upload_source_folder: str = ""
     upload_archive_folder: str = ""
     upload_attachment_description: str = ""
+    upload_split_size_value: str = "1.05"
+    upload_split_size_unit: str = "MB"
     conflict_policy: str = "overwrite"
     default_module: str = "BPJS_KESEHATAN"
     save_screenshot_on_failure: bool = True
@@ -44,6 +46,14 @@ class AppSettings:
             errors["conflict_policy"] = "Conflict Policy tidak dikenal."
         if self.login_mode not in {"auto", "manual"}:
             errors["login_mode"] = "Login Mode tidak dikenal."
+        if self.upload_split_size_unit not in {"KB", "MB"}:
+            errors["upload_split_size_unit"] = "Split Size Unit harus KB atau MB."
+        try:
+            from psa_automation.employee_documents.pdf_split import size_to_bytes
+
+            size_to_bytes(self.upload_split_size_value, self.upload_split_size_unit)
+        except ValueError as exc:
+            errors["upload_split_size_value"] = str(exc)
         if not 0 <= self.max_retries <= 5:
             errors["max_retries"] = "Max Retries harus 0–5."
         if self.excel_source_path:
