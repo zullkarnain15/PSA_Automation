@@ -1,0 +1,12 @@
+MODNet: Trimap-Free Portrait Matting in Real Time
+
+Copyright 2020 Zhanghan Ke and MODNet contributors.
+Licensed under the Apache License, Version 2.0.
+
+Upstream project and license:
+https://github.com/ZHKKKe/MODNet
+https://github.com/ZHKKKe/MODNet/blob/master/LICENSE
+
+The bundled ONNX fp16 export was obtained from the immutable Xenova/modnet
+revision recorded in model_info.json. No training framework is required or
+bundled for inference.

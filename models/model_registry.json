@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "registry_version": "1.1.0",
+  "defaults": {
+    "portrait_matting": "modnet.fp16"
+  },
+  "models": [
+    {
+      "id": "modnet.fp16",
+      "module_owner": "id_card_generator",
+      "family": "MODNet",
+      "task": "portrait_matting",
+      "relative_model_path": "id_card/modnet.onnx",
+      "version": "xenova-fa2fa546",
+      "runtime": "onnxruntime-cpu",
+      "precision": "FP16 weights with float32 input/output",
+      "file_size_bytes": 12984781,
+      "sha256": "25f165da9bfd30830a575f1f0490f1acd995975cb349bc02f3d79332e1fe5cf6",
+      "license": "Apache-2.0",
+      "license_file": "id_card/LICENSE.apache-2.0.txt",
+      "source_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model_fp16.onnx",
+      "lazy_load": true,
+      "input": {
+        "name": "input",
+        "type": "tensor(float)",
+        "shape": ["batch_size", 3, "height", "width"],
+        "normalization": "RGB float32, value / 255, then (value - 0.5) / 0.5",
+        "size_policy": "Preserve aspect ratio, reference short side 512, dimensions divisible by 32"
+      },
+      "output": {
+        "name": "output",
+        "type": "tensor(float)",
+        "shape": ["batch_size", 1, "height", "width"],
+        "meaning": "Soft alpha matte clipped to [0, 1]"
+      },
+      "metadata": {
+        "model_info_path": "id_card/model_info.json",
+        "contract_version": 1,
+        "automatic_download": false
+      }
+    }
+  ]
+}

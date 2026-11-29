@@ -5,6 +5,9 @@ COLORS = {
     "blue": "#1E40AF",
     "blue_hover": "#1E3A8A",
     "blue_soft": "#EAF2FF",
+    "purple": "#6D28D9",
+    "purple_hover": "#5B21B6",
+    "purple_soft": "#EDE9FE",
     "pink": "#DB2777",
     "pink_hover": "#BE185D",
     "orange": "#D97706",
@@ -20,6 +23,12 @@ COLORS = {
     "danger": "#B42318",
     "disabled": "#94A3B8",
     "focus": "#F4C430",
+    "status_ready_bg": "#DCFCE7",
+    "status_review_bg": "#FEF3C7",
+    "status_blocked_bg": "#FEE2E2",
+    "status_error_bg": "#FECACA",
+    "status_working_bg": "#DBEAFE",
+    "status_saved_bg": "#D1FAE5",
 }
 
 FONT_FAMILY = "Segoe UI"

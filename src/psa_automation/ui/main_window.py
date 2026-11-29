@@ -10,13 +10,13 @@ from PIL import Image
 from psa_automation.database import Database
 from psa_automation.settings import SettingsService
 
-from .pages import BPJSDataIDNPage, BPJSKesehatanPage, DashboardPage, HistoryPage, SettingsPage, UploadDocumentPage
+from .pages import BPJSDataIDNPage, BPJSKesehatanPage, CreateNikPage, DashboardPage, HistoryPage, SettingsPage, UploadDocumentPage
 from .theme import COLORS, FONT_FAMILY, SPACING
 from .widgets import configure_tree_style
 
 
 class MainWindow(ctk.CTk):
-    NAVIGATION = ("DASHBOARD", "BPJS KESEHATAN", "BPJS DATA IDN", "UPLOAD DOCUMENT", "HISTORY", "SETTINGS")
+    NAVIGATION = ("DASHBOARD", "BPJS KESEHATAN", "BPJS DATA IDN", "CREATE EMPLOYEE ID", "UPLOAD DOCUMENT", "HISTORY", "SETTINGS")
 
     def __init__(
         self,
@@ -48,6 +48,7 @@ class MainWindow(ctk.CTk):
             "DASHBOARD": DashboardPage(self.content, database, lambda: self.show_page("HISTORY")),
             "BPJS KESEHATAN": BPJSKesehatanPage(self.content, database, settings_service, self.refresh_all),
             "BPJS DATA IDN": BPJSDataIDNPage(self.content, database, settings_service, self.refresh_all),
+            "CREATE EMPLOYEE ID": CreateNikPage(self.content, workspace_root or Path.cwd(), self.refresh_all),
             "UPLOAD DOCUMENT": UploadDocumentPage(self.content, database, settings_service, self.refresh_all),
             "HISTORY": HistoryPage(
                 self.content,

@@ -12,6 +12,7 @@ build/
 dist/
 .smoke_runtime/
 Upload_Staging/
+tmp/
 
 # Runtime state
 data/*

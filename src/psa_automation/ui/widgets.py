@@ -85,7 +85,11 @@ def configure_tree_style() -> None:
         "PSA.Treeview.Heading", background=COLORS["navy"], foreground=COLORS["surface"],
         relief="flat", font=(FONT_FAMILY, 10, "bold"), padding=(8, 9),
     )
-    style.map("PSA.Treeview", background=[("selected", COLORS["blue_soft"])], foreground=[("selected", COLORS["navy"])])
+    style.map(
+        "PSA.Treeview",
+        background=[("selected", COLORS["purple"])],
+        foreground=[("selected", COLORS["surface"])],
+    )
 
 
 class DataTable(ctk.CTkFrame):

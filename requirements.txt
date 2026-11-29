@@ -1,8 +1,17 @@
 customtkinter>=5.2.2,<6
+tkcalendar>=1.6.1,<2
 openpyxl>=3.1.5,<4
 Pillow>=11.0,<13
 pytest>=8.3,<10
 playwright>=1.50,<2
 keyring>=25.6,<26
 PyMuPDF>=1.24,<2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0
+rapidocr==3.10.0
+winrt-runtime==4.2.1
+winrt-Windows.Media.Ocr==4!10.0.28000.2957
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
+winrt-Windows.Storage==4!10.0.28000.2957
 

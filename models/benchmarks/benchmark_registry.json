@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "registry_version": "1.1.0-benchmark",
+  "defaults": {
+    "portrait_matting": "modnet.fp32"
+  },
+  "models": [
+    {
+      "id": "modnet.fp32",
+      "module_owner": "id_card_generator_benchmark",
+      "family": "MODNet",
+      "task": "portrait_matting",
+      "relative_model_path": "benchmarks/modnet_fp32.onnx",
+      "version": "xenova-fa2fa546",
+      "runtime": "onnxruntime-cpu",
+      "precision": "FP32",
+      "file_size_bytes": 25888640,
+      "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
+      "license": "Apache-2.0",
+      "license_file": "id_card/LICENSE.apache-2.0.txt",
+      "source_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx",
+      "lazy_load": true,
+      "input": {"name": "input", "type": "tensor(float)", "shape": ["batch_size", 3, "height", "width"]},
+      "output": {"name": "output", "type": "tensor(float)", "shape": ["batch_size", 1, "height", "width"]}
+    },
+    {
+      "id": "modnet.int8",
+      "module_owner": "id_card_generator_benchmark",
+      "family": "MODNet",
+      "task": "portrait_matting",
+      "relative_model_path": "benchmarks/modnet_int8.onnx",
+      "version": "xenova-fa2fa546",
+      "runtime": "onnxruntime-cpu",
+      "precision": "INT8 (QUInt8 weights)",
+      "file_size_bytes": 6632188,
+      "sha256": "92e49898c3e05a6d7a944fc67a8cb87c4aad754ffb6ebd949528c7d1105fee3a",
+      "license": "Apache-2.0",
+      "license_file": "id_card/LICENSE.apache-2.0.txt",
+      "source_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model_quantized.onnx",
+      "lazy_load": true,
+      "input": {"name": "input", "type": "tensor(float)", "shape": ["batch_size", 3, "height", "width"]},
+      "output": {"name": "output", "type": "tensor(float)", "shape": ["batch_size", 1, "height", "width"]}
+    }
+  ]
+}
