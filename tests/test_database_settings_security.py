@@ -36,7 +36,7 @@ def test_connection_context_releases_database_file(database: Database) -> None:
 
 def test_schema_migrated(database: Database) -> None:
     with database.connect() as connection:
-        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 9
+        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 11
         assert connection.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
 
 
@@ -116,7 +116,7 @@ def test_prepare_workspace_creates_database_settings_and_folders(tmp_path: Path)
     assert (paths.data / "psa_automation.db").is_file()
     assert settings.settings_path.is_file()
     with database.connect() as connection:
-        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 9
+        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 11
 
 
 def test_history_filter_lists_and_calendar_grid() -> None:

@@ -105,7 +105,7 @@ def worker(
 ) -> dict[str, object]:
     registry = AIModelRegistry(registry_path=registry_path)
     spec = registry.get(model_id)
-    runtime = ModNetRuntime(model_id=model_id)
+    runtime = ModNetRuntime(model_id=model_id, registry=registry)
     memory_before = peak_working_set_bytes()
     runtime.load()
     memory_after_load = peak_working_set_bytes()
@@ -132,7 +132,7 @@ def worker(
     memory_after_inference = peak_working_set_bytes()
     return {
         "model_id": model_id,
-        "variant": spec.variant,
+        "variant": spec.precision,
         "model_size_bytes": spec.file_size_bytes,
         "load_seconds": runtime.load_seconds,
         "peak_working_set_before_load_bytes": memory_before,

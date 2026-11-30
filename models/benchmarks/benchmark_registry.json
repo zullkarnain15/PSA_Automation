@@ -10,7 +10,7 @@
       "module_owner": "id_card_generator_benchmark",
       "family": "MODNet",
       "task": "portrait_matting",
-      "relative_model_path": "benchmarks/modnet_fp32.onnx",
+      "relative_model_path": "id_card/modnet.onnx",
       "version": "xenova-fa2fa546",
       "runtime": "onnxruntime-cpu",
       "precision": "FP32",

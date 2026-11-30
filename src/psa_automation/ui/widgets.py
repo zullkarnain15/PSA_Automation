@@ -56,19 +56,24 @@ class PageHeader(ctk.CTkFrame):
 
 
 class StatCard(ctk.CTkFrame):
-    def __init__(self, parent: Any, label: str, accent: str, *, compact: bool = False) -> None:
-        card_height = 60 if compact else 78
-        body_height = 48 if compact else 74
-        body_padding = 6 if compact else 12
-        value_size = 20 if compact else 24
+    def __init__(self, parent: Any, label: str, accent: str, *, compact: bool = False, dense: bool = False) -> None:
+        card_height = 42 if dense else (60 if compact else 78)
+        body_height = 32 if dense else (48 if compact else 74)
+        body_padding = 2 if dense else (6 if compact else 12)
+        value_size = 16 if dense else (20 if compact else 24)
         super().__init__(parent, height=card_height, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
         self.pack_propagate(False)
         ctk.CTkFrame(self, width=5, fg_color=accent, corner_radius=2).pack(side="left", fill="y")
         body = ctk.CTkFrame(self, fg_color="transparent", height=body_height)
-        body.pack(side="left", fill="both", expand=True, padx=SPACING["md"], pady=body_padding)
-        ctk.CTkLabel(body, text=label, text_color=COLORS["muted"], font=(FONT_FAMILY, 10, "bold")).pack(anchor="w")
+        body.pack(side="left", fill="both", expand=True, padx=SPACING["sm"] if dense else SPACING["md"], pady=body_padding)
+        label_widget = ctk.CTkLabel(body, text=label, text_color=COLORS["muted"], font=(FONT_FAMILY, 9 if dense else 10, "bold"))
         self.value = ctk.CTkLabel(body, text="0", text_color=COLORS["navy"], font=(FONT_FAMILY, value_size, "bold"))
-        self.value.pack(anchor="w")
+        if dense:
+            label_widget.pack(side="left", anchor="w")
+            self.value.pack(side="right", anchor="e")
+        else:
+            label_widget.pack(anchor="w")
+            self.value.pack(anchor="w")
 
     def set(self, value: int) -> None:
         self.value.configure(text=f"{value:,}".replace(",", "."))

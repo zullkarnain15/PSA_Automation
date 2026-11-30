@@ -20,11 +20,14 @@ from psa_automation.id_card.modnet import ModNetRuntime, get_modnet_runtime
 from psa_automation.resources import ResourcePathError, ResourcePathResolver
 
 
-def test_production_registry_contains_only_external_fp16_model() -> None:
+def test_production_registry_contains_external_fp32_models() -> None:
     registry = AIModelRegistry()
-    assert registry.default_model_id("portrait_matting") == "modnet.fp16"
-    assert {spec.model_id for spec in registry.list_models()} == {"modnet.fp16"}
-    spec = registry.get("modnet.fp16")
+    assert registry.default_model_id("portrait_matting") == "modnet.fp32"
+    assert registry.default_model_id("face_detection") == "yunet.fp32"
+    assert {spec.model_id for spec in registry.list_models()} == {
+        "modnet.fp32", "yunet.fp32"
+    }
+    spec = registry.get("modnet.fp32")
     model_path = registry.verify(spec.model_id)
     assert spec.module_owner == "id_card_generator"
     assert spec.runtime == "onnxruntime-cpu"
@@ -80,9 +83,9 @@ def test_missing_model_is_lazy_and_reports_expected_location(tmp_path: Path) -> 
 
 def test_model_integrity_rejects_tampered_external_file(tmp_path: Path) -> None:
     source_registry = AIModelRegistry()
-    source_model = source_registry.model_path("modnet.fp16", verify=False)
+    source_model = source_registry.model_path("modnet.fp32", verify=False)
     registry = _copy_registry_without_model(tmp_path)
-    target_model = registry.model_path("modnet.fp16", verify=False)
+    target_model = registry.model_path("modnet.fp32", verify=False)
     target_model.parent.mkdir(parents=True)
     shutil.copy2(source_model, target_model)
     with target_model.open("r+b") as stream:
@@ -91,7 +94,7 @@ def test_model_integrity_rejects_tampered_external_file(tmp_path: Path) -> None:
         stream.seek(32)
         stream.write(bytes([byte[0] ^ 0xFF]))
     with pytest.raises(ModelIntegrityError, match="SHA-256 verification"):
-        registry.verify("modnet.fp16")
+        registry.verify("modnet.fp32")
 
 
 def test_runtime_is_lazy_and_process_wide() -> None:

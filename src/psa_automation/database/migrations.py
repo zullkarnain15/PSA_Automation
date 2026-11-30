@@ -209,5 +209,65 @@ MIGRATIONS: list[tuple[int, str]] = [
             ADD COLUMN attachment_description TEXT NOT NULL DEFAULT '';
         """,
     ),
+    (
+        10,
+        """
+        CREATE TABLE IF NOT EXISTS id_card_photos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            scan_root TEXT NOT NULL,
+            source_path TEXT NOT NULL UNIQUE,
+            source_sha256 TEXT NOT NULL,
+            source_size INTEGER NOT NULL,
+            modified_ns INTEGER NOT NULL,
+            emplid TEXT NOT NULL,
+            employee_name TEXT NOT NULL,
+            branch TEXT NOT NULL,
+            original_width INTEGER NOT NULL,
+            original_height INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            adjustment_json TEXT NOT NULL DEFAULT '{}',
+            processing_config_json TEXT NOT NULL DEFAULT '{}',
+            alpha_cache_key TEXT,
+            processed_path TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_photos_root ON id_card_photos(scan_root);
+        CREATE INDEX IF NOT EXISTS idx_id_card_photos_hash ON id_card_photos(source_sha256);
+        CREATE INDEX IF NOT EXISTS idx_id_card_photos_status ON id_card_photos(status);
+        CREATE TABLE IF NOT EXISTS id_card_alpha_cache (
+            cache_key TEXT PRIMARY KEY,
+            source_sha256 TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            model_version TEXT NOT NULL,
+            preprocessing_signature TEXT NOT NULL,
+            alpha_path TEXT NOT NULL,
+            width INTEGER NOT NULL,
+            height INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_alpha_source ON id_card_alpha_cache(source_sha256);
+        """,
+    ),
+    (
+        11,
+        """
+        CREATE TABLE IF NOT EXISTS id_card_face_cache (
+            cache_key TEXT PRIMARY KEY,
+            source_sha256 TEXT NOT NULL,
+            model_id TEXT NOT NULL,
+            model_version TEXT NOT NULL,
+            preprocessing_signature TEXT NOT NULL,
+            detections_json TEXT NOT NULL,
+            inference_seconds REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_face_source
+            ON id_card_face_cache(source_sha256);
+        """,
+    ),
 ]
 

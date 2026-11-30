@@ -1,6 +1,16 @@
 # PSA AUTOMATION - Sprint 3
 
-PSA AUTOMATION adalah aplikasi desktop Windows untuk import template BPJS, automasi PeopleSoft **BPJS Kesehatan on Behalf Admin** dan **Maintain BPJS Data IDN**, audit SQLite, History, Dashboard, dan export hasil.
+PSA AUTOMATION adalah aplikasi desktop Windows untuk import template BPJS, automasi PeopleSoft **BPJS Kesehatan on Behalf Admin** dan **Maintain BPJS Data IDN**, pengolahan foto melalui **IDCraft Studio**, audit SQLite, History, Dashboard, dan export hasil.
+
+## IDCraft Studio
+
+**IDCraft Studio** adalah nama user-facing untuk modul pengolahan dan produksi foto ID. Navigasi memakai icon ID Card outline yang konsisten dengan aset PSA Automation. Empat tab existing tetap tersedia: **Photo Processing**, **Template Manager**, **Generate & Print**, dan **Production History**.
+
+Background default foto baru menggunakan preset **Biru** dengan warna `#6486BF`. Warna Putih, custom HEX, dan transparan tetap tersedia; konfigurasi warna yang sudah tersimpan pada record lama tidak diubah.
+
+Ukuran fisik foto processed ditetapkan `25,4 mm × 35,2 mm`. Output disimpan sebagai PNG `254 × 352 px` pada `254 DPI`, sehingga ukuran cetaknya exact dan menjadi satu-satunya spesifikasi ukuran yang digunakan oleh Template Manager saat fitur template diaktifkan. Interactive Crop tetap memakai bingkai 3:4; hasil crop ditempatkan pada canvas output sesuai ukuran fisik tersebut.
+
+Rebranding ini hanya mengubah nama, icon, tooltip, dialog, dan dokumentasi yang terlihat pengguna. Page ID internal, database schema, cache directory, model registry ID, resource path, serta business logic tetap menggunakan kontrak existing agar kompatibilitas data dan proses lama tidak berubah.
 
 ## Create Employee ID — Extract & Review
 

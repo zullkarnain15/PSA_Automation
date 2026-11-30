@@ -99,7 +99,7 @@ def run(output: Path, model_id: str | None = None) -> dict[str, object]:
         "status": "PASS",
         "dependencies": dependency_versions(),
         "model_id": spec.model_id,
-        "model_variant": spec.variant,
+        "model_variant": spec.precision,
         "session_providers": session.get_providers(),
         "model_path": str(runtime.model_path),
         "model_size_bytes": runtime.model_path.stat().st_size,

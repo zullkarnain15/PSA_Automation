@@ -2,7 +2,7 @@
   "family": "MODNet photographic portrait matting",
   "format": "ONNX",
   "registry": "../model_registry.json",
-  "model_id": "modnet.fp16",
+  "model_id": "modnet.fp32",
   "artifact": "modnet.onnx",
   "source_repository": "https://huggingface.co/Xenova/modnet",
   "source_revision": "fa2fa546052fba4c08921230a26cc69a333fca12",
@@ -14,8 +14,8 @@
   "distribution": "External portable resource beside PSA_Automation.exe; never embedded in the PyInstaller onefile archive",
   "update_contract": "The file may be replaced without rebuilding the executable when registry metadata and input/output contract remain compatible.",
   "sprint_1_1_decision": {
-    "production_variant": "FP16",
-    "reason": "FP16 provides a better size/quality/CPU balance. INT8 was smaller but slower on the tested CPU and showed rougher portrait matte detail.",
+    "production_variant": "FP32",
+    "reason": "FP32 is the approved production standard based on prior IDCraft Studio background-replacement results and its superior hair and shoulder edge quality. Smaller variants remain rejected for production.",
     "benchmark_results": "../benchmarks/benchmark_sprint_1_1.json"
   }
 }

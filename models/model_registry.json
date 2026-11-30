@@ -1,24 +1,25 @@
 {
   "schema_version": 1,
-  "registry_version": "1.1.0",
+  "registry_version": "1.2.0",
   "defaults": {
-    "portrait_matting": "modnet.fp16"
+    "portrait_matting": "modnet.fp32",
+    "face_detection": "yunet.fp32"
   },
   "models": [
     {
-      "id": "modnet.fp16",
+      "id": "modnet.fp32",
       "module_owner": "id_card_generator",
       "family": "MODNet",
       "task": "portrait_matting",
       "relative_model_path": "id_card/modnet.onnx",
       "version": "xenova-fa2fa546",
       "runtime": "onnxruntime-cpu",
-      "precision": "FP16 weights with float32 input/output",
-      "file_size_bytes": 12984781,
-      "sha256": "25f165da9bfd30830a575f1f0490f1acd995975cb349bc02f3d79332e1fe5cf6",
+      "precision": "FP32",
+      "file_size_bytes": 25888640,
+      "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
       "license": "Apache-2.0",
       "license_file": "id_card/LICENSE.apache-2.0.txt",
-      "source_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model_fp16.onnx",
+      "source_url": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model.onnx",
       "lazy_load": true,
       "input": {
         "name": "input",
@@ -35,6 +36,39 @@
       },
       "metadata": {
         "model_info_path": "id_card/model_info.json",
+        "contract_version": 1,
+        "automatic_download": false
+      }
+    },
+    {
+      "id": "yunet.fp32",
+      "module_owner": "id_card_generator",
+      "family": "YuNet",
+      "task": "face_detection",
+      "relative_model_path": "id_card/yunet.onnx",
+      "version": "opencv-zoo-2023mar",
+      "runtime": "onnxruntime-cpu",
+      "precision": "FP32",
+      "file_size_bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "license": "MIT",
+      "license_file": "id_card/YUNET_LICENSE.txt",
+      "source_url": "https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "lazy_load": true,
+      "input": {
+        "name": "input",
+        "type": "tensor(float)",
+        "shape": [1, 3, 640, 640],
+        "normalization": "BGR float32 in range 0..255; aspect-preserving resize and bottom/right zero padding",
+        "size_policy": "Fit within 640x640 without distortion"
+      },
+      "output": {
+        "names": ["cls_8", "cls_16", "cls_32", "obj_8", "obj_16", "obj_32", "bbox_8", "bbox_16", "bbox_32", "kps_8", "kps_16", "kps_32"],
+        "type": "tensor(float)",
+        "meaning": "Face score, bounding box and five landmarks at strides 8, 16 and 32"
+      },
+      "metadata": {
+        "model_info_path": "id_card/yunet_model_info.json",
         "contract_version": 1,
         "automatic_download": false
       }
