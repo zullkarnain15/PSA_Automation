@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from .database import CreateNikDatabase
-from .extraction import ExcelExtractor, LOW_CONFIDENCE, PdfExtractor, clean_text
+from .extraction import ExcelExtractor, LOW_CONFIDENCE, PdfExtractor, clean_text, split_person_name
 from .models import (
     FIELD_ORDER,
     CandidatePackage,
@@ -315,10 +315,34 @@ class CreateNikService:
             contract_code.source_page = contract.source_page
             contract_code.confidence = contract.confidence
             contract_code.fallback_reason = f"Dihitung dari Masa Kontrak: {contract_option.description}"
+
+        # Create NIK review defaults are derived from the reviewed source data.
+        # They remain editable in the review UI, but are never guessed at run time.
+        name_parts = split_person_name(fields["nama_lengkap"].final_value)
+        for name, value in name_parts.items():
+            self._derived_field(fields[name], value, fields["nama_lengkap"], "Nama dipecah otomatis untuk Add Person")
+        join_date = fields["joint_date"].final_value
+        for name in ("name_effective_date", "personal_effective_date"):
+            self._derived_field(fields[name], join_date, fields["joint_date"], "Disamakan dengan Joint Date")
+        self._derived_field(fields["employee_class"], "CTR", fields["joint_date"], "Default sprint Add Job Contract")
+        salary_plan = fields["salary_admin_plan"].final_value
+        self._derived_field(fields["salary_grade"], salary_plan, fields["salary_admin_plan"], "Disamakan dengan Salary Admin Plan")
         failed_files = [page for page in pages if not str(page.get("raw_text") or "").strip()]
         if failed_files:
             notes.append("Ada dokumen/halaman yang tidak menghasilkan teks.")
         return fields, notes
+
+    @staticmethod
+    def _derived_field(target: FieldValue, value: str, source: FieldValue, reason: str) -> None:
+        if not value:
+            return
+        target.raw_value = value
+        target.final_value = value
+        target.source_type = "DERIVED_REVIEW"
+        target.source_file = source.source_file
+        target.source_page = source.source_page
+        target.confidence = source.confidence
+        target.fallback_reason = reason
 
     @staticmethod
     def _comparable(field_name: str, value: str) -> str:
@@ -413,6 +437,16 @@ class CreateNikService:
 
     def save_review(self, candidate_id: int, values: dict[str, str], reviewed_by: str = "LOCAL_USER") -> str:
         prepared_values = dict(values)
+        name_parts = split_person_name(prepared_values.get("nama_lengkap", ""))
+        for key, value in name_parts.items():
+            if not prepared_values.get(key):
+                prepared_values[key] = value
+        if prepared_values.get("joint_date"):
+            prepared_values["name_effective_date"] = prepared_values["joint_date"]
+            prepared_values["personal_effective_date"] = prepared_values["joint_date"]
+        prepared_values["employee_class"] = "CTR"
+        if prepared_values.get("salary_admin_plan"):
+            prepared_values["salary_grade"] = prepared_values["salary_admin_plan"]
         address_state = resolve_province_state(prepared_values.get("provinsi_ktp", ""))
         prepared_values["provinsi_ktp_code"] = address_state.code if address_state else ""
         if address_state:

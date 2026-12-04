@@ -106,6 +106,13 @@ hentikan jika identitas, nilai, atau keadaan simpan tidak cocok.
 - Konvensi effective date, format angka Compensation, kode pendidikan/agama,
   dan format tanggal session yang benar.
 
+   Saat ekstraksi KTP, alamat dipecah menjadi Jalan, RT/RW, Kelurahan,
+   Kecamatan, dan Provinsi. Kabupaten/Kota dibaca dari header KTP di bawah
+   Provinsi (contoh `DKI JAKARTA` lalu `JAKARTA SELATAN`). Nama dipecah menjadi
+   First/Middle/Last sesuai jumlah kata; nama satu kata memakai Last Name `.`.
+   Effective Date Nama dan Personal selalu mengikuti Join Date, Employee Class
+   diisi `CTR`, dan Salary Grade mengikuti Salary Admin Plan.
+
 Jangan sertakan password, cookie/session, atau data pribadi asli dalam fixture
 atau source. Screenshot/HTML untuk diagnosis perlu disamarkan.
 

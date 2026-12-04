@@ -8,7 +8,7 @@ import pymupdf as fitz
 from openpyxl import Workbook, load_workbook
 
 from psa_automation.create_nik import CreateNikDatabase, CreateNikService
-from psa_automation.create_nik.extraction import ExcelExtractor, extract_fields
+from psa_automation.create_nik.extraction import ExcelExtractor, extract_fields, split_person_name
 from psa_automation.create_nik.models import FIELD_ORDER, CandidatePackage
 from psa_automation.create_nik.peoplesoft_mappings import (
     CONTRACT_TYPES,
@@ -67,6 +67,27 @@ Agama
         "JL. GANDARIA KAV DKI BLOK C NO. 96 RT/RW 008/002 "
         "KEL. JAGAKARSA KEC. JAGAKARSA DKI JAKARTA"
     )
+
+
+def test_ktp_parser_splits_address_and_reads_city_from_header() -> None:
+    text = """PROVINSI DKI JAKARTA
+JAKARTA SELATAN
+NIK: 3273010101010001
+Nama: ZULKARNAIN KURNIAWAN SHIDDIQ
+Alamat: JL. GANDARIA KAV DKI BLOK C NO. 96 RT/RW 008/002 KEL. JAGAKARSA KEC. JAGAKARSA DKI JAKARTA"""
+    fields = extract_fields(text, "KTP")
+    assert fields["alamat_jalan_ktp"] == "JL. GANDARIA KAV DKI BLOK C NO. 96"
+    assert fields["rt_rw_ktp"] == "008/002"
+    assert fields["kelurahan_ktp"] == "JAGAKARSA"
+    assert fields["kecamatan_ktp"] == "JAGAKARSA"
+    assert fields["kabupaten_kota_ktp"] == "JAKARTA SELATAN"
+    assert fields["provinsi_ktp"] == "DKI Jakarta"
+
+
+def test_agreed_person_name_split_rules() -> None:
+    assert split_person_name("ZULKARNAIN") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "."}
+    assert split_person_name("ZULKARNAIN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "SHIDDIQ"}
+    assert split_person_name("ZULKARNAIN KURNIAWAN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "KURNIAWAN", "last_name": "SHIDDIQ"}
 
 
 def test_kk_parser_extracts_primary_number_and_postal_code() -> None:

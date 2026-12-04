@@ -684,6 +684,93 @@ def _extract_ktp_address(text: str) -> str:
     return " ".join(parts)
 
 
+def _extract_ktp_address_parts(text: str) -> dict[str, str]:
+    """Split the KTP address and read city from the KTP header.
+
+    The address printed after ``Alamat`` does not reliably contain the
+    kabupaten/kota.  On KTPs that value is printed in the identity header,
+    directly below the province, so both regions are inspected together.
+    """
+    lines = [clean_text(line) for line in text.replace("\r", "").splitlines() if clean_text(line)]
+    labels = [normalized_label(line) for line in lines]
+    try:
+        address_index = next(i for i, label in enumerate(labels) if label == "alamat" or label.startswith("alamat_"))
+    except StopIteration:
+        return {}
+    source = _next_value(lines, address_index)
+    if not source and ":" in lines[address_index]:
+        source = lines[address_index].split(":", 1)[1]
+    if not source:
+        match = re.search(r"(?:^|\n)\s*Alamat\s*[:;]\s*([^\n]+)", text, re.I)
+        source = match.group(1) if match else ""
+    source = clean_text(source).upper()
+    result: dict[str, str] = {}
+
+    rt = re.search(r"\bRT\s*/?\s*RW\s*[:.]?\s*(\d{1,3})\s*/\s*(\d{1,3})\b", source, re.I)
+    if not rt:
+        for i in range(address_index + 1, min(len(lines), address_index + 12)):
+            if labels[i] == "rt_rw" or labels[i].startswith("rt_rw_"):
+                rt = re.search(r"(\d{1,3})\s*/\s*(\d{1,3})", _next_value(lines, i) or lines[i])
+                if rt:
+                    break
+    if rt:
+        result["rt_rw_ktp"] = f"{int(rt.group(1)):03d}/{int(rt.group(2)):03d}"
+
+    village = re.search(r"\bKEL(?:\.\s*|/DESA\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+KEC(?:\.|\s)|\s+RT\s*/?\s*RW|$)", source, re.I)
+    district = re.search(r"\bKEC(?:\.\s*|AMATAN\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+DKI\s+JAKARTA|$)", source, re.I)
+    if village:
+        result["kelurahan_ktp"] = clean_text(village.group(1)).upper()
+    if district:
+        result["kecamatan_ktp"] = clean_text(district.group(1)).upper()
+
+    province_match = re.search(r"\b(?:PROVINSI\s*)?DKI\s*JAKARTA\b", text, re.I)
+    if province_match:
+        result["provinsi_ktp"] = "DKI Jakarta"
+
+    # Header city is normally the line after the province. Prefer explicit
+    # KOTA/KABUPATEN labels, then Jakarta's standard municipality names.
+    header = lines[:address_index]
+    for i, line in enumerate(header):
+        upper = line.upper().replace("PROVINSI", "").strip()
+        if re.fullmatch(r"(?:KOTA|KABUPATEN)\s+[A-Z .'-]+", upper):
+            result["kabupaten_kota_ktp"] = re.sub(r"^(?:KOTA|KABUPATEN)\s+", "", upper).strip()
+            break
+        if re.fullmatch(r"JAKARTA\s+(?:SELATAN|PUSAT|BARAT|TIMUR|UTARA|KEPULAUAN SERIBU)", upper):
+            result["kabupaten_kota_ktp"] = upper
+            break
+    if not result.get("kabupaten_kota_ktp"):
+        # OCR can concatenate the labels and value on one line.
+        match = re.search(r"\b(JAKARTA\s+(?:SELATAN|PUSAT|BARAT|TIMUR|UTARA|KEPULAUAN SERIBU))\b", " ".join(header), re.I)
+        if match:
+            result["kabupaten_kota_ktp"] = match.group(1).upper()
+
+    # Remove the labelled components from the street value. Keep the exact
+    # street/house text and never invent a postal code.
+    street = source
+    street = re.sub(r"\s+RT\s*/?\s*RW\s*[:.]?\s*\d{1,3}\s*/\s*\d{1,3}", "", street, flags=re.I)
+    street = re.sub(r"\s+KEL(?:\.|/DESA)?\s*[A-Z .'-]+?(?=\s+KEC(?:\.|\s)|$)", "", street, flags=re.I)
+    street = re.sub(r"\s+KEC(?:\.|AMATAN)?\s*[A-Z .'-]+?(?=\s+DKI\s+JAKARTA|$)", "", street, flags=re.I)
+    street = re.sub(r"\s+DKI\s+JAKARTA\b", "", street, flags=re.I)
+    street = _normalize_street(street).strip(" ,")
+    if street:
+        result["alamat_jalan_ktp"] = street
+    return result
+
+
+def split_person_name(value: str) -> dict[str, str]:
+    """Apply the agreed PeopleSoft name split without guessing a surname."""
+    words = clean_text(value).upper().split()
+    if not words:
+        return {"first_name": "", "middle_name": "", "last_name": ""}
+    if len(words) == 1:
+        return {"first_name": words[0], "middle_name": "", "last_name": "."}
+    return {
+        "first_name": words[0],
+        "middle_name": " ".join(words[1:-1]),
+        "last_name": words[-1],
+    }
+
+
 def _extract_ktp_name(text: str) -> str:
     labeled = _capture(
         text,
@@ -807,6 +894,7 @@ def extract_fields(text: str, document_type: str) -> dict[str, str]:
         address = _extract_ktp_address(value)
         if address:
             fields["alamat_ktp"] = address
+        fields.update(_extract_ktp_address_parts(value))
     return fields
 
 
