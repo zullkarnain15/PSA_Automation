@@ -81,6 +81,9 @@ class ManageHiresDialog(ctk.CTkToplevel):
     def refresh(self):
         selection = self.table.tree.selection()
         if not self.busy:
+            for row in self.store.rows():
+                if row["candidate_id"]:
+                    self.parent_page.service.repair_review_fields(int(row["candidate_id"]))
             self.store.match_reviews()
         self.table.tree.delete(*self.table.tree.get_children())
         for row in self.store.rows():

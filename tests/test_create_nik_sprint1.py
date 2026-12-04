@@ -9,7 +9,7 @@ from openpyxl import Workbook, load_workbook
 
 from psa_automation.create_nik import CreateNikDatabase, CreateNikService
 from psa_automation.create_nik.extraction import ExcelExtractor, extract_fields, split_person_name
-from psa_automation.create_nik.models import FIELD_ORDER, CandidatePackage
+from psa_automation.create_nik.models import FIELD_ORDER, CandidatePackage, DiscoveredFile, FieldValue
 from psa_automation.create_nik.peoplesoft_mappings import (
     CONTRACT_TYPES,
     PROVINCE_STATES,
@@ -118,6 +118,39 @@ def test_agreed_person_name_split_rules() -> None:
     assert split_person_name("ZULKARNAIN") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "."}
     assert split_person_name("ZULKARNAIN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "SHIDDIQ"}
     assert split_person_name("ZULKARNAIN KURNIAWAN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "KURNIAWAN", "last_name": "SHIDDIQ"}
+
+
+def test_repair_review_fields_backfills_existing_candidate(tmp_path: Path) -> None:
+    database = CreateNikDatabase(tmp_path / "review_data.db")
+    database.migrate()
+    service = CreateNikService(database, tmp_path / "reports")
+    source = tmp_path / "KTP.pdf"
+    source.write_bytes(b"synthetic")
+    item = DiscoveredFile(source, source.name, "hash", source.stat().st_size, "now", "PDF")
+    _, records = database.create_batch(tmp_path, "TEST", [CandidatePackage(tmp_path, "SYNTHETIC", (item,), "NEW")])
+    candidate_id = records[0][0]
+    file_id = database.candidate_files(candidate_id)[0]["id"]
+    database.save_page_result(file_id, 1, "KTP", "OCR", """PROVINSI DKI JAKARTA
+JAKARTA SELATAN
+Alamat
+JL. GANDARIA NO. 96
+RT/RW
+008/002
+Kel/Desa
+JAGAKARSA
+KecamatanJAGAKARSA""", 0.95, {})
+    database.save_fields(candidate_id, {
+        "nama_lengkap": FieldValue("nama_lengkap", final_value="ZULKARNAIN"),
+        "joint_date": FieldValue("joint_date", final_value="20/12/2026"),
+        "salary_admin_plan": FieldValue("salary_admin_plan", final_value="08"),
+    })
+    assert service.repair_review_fields(candidate_id)
+    fields = {item["field_name"]: item["final_value"] for item in database.candidate_detail(candidate_id)["fields"]}
+    assert fields["kecamatan_ktp"] == "JAGAKARSA"
+    assert fields["provinsi_ktp_code"] == "JR"
+    assert fields["employee_class"] == "CTR"
+    assert fields["salary_grade"] == "08"
+    assert fields["name_effective_date"] == "20/12/2026"
 
 
 def test_kk_parser_extracts_primary_number_and_postal_code() -> None:

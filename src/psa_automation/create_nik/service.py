@@ -10,7 +10,15 @@ from pathlib import Path
 from typing import Callable
 
 from .database import CreateNikDatabase
-from .extraction import ExcelExtractor, LOW_CONFIDENCE, PdfExtractor, clean_text, split_person_name
+from .extraction import (
+    ExcelExtractor,
+    LOW_CONFIDENCE,
+    PdfExtractor,
+    _extract_ktp_address_parts,
+    clean_text,
+    extract_fields,
+    split_person_name,
+)
 from .models import (
     FIELD_ORDER,
     CandidatePackage,
@@ -36,6 +44,45 @@ class CreateNikService:
 
     def scan(self, root: Path) -> ScanSummary:
         return self.scanner.scan(root)
+
+    def repair_review_fields(self, candidate_id: int) -> bool:
+        """Backfill newly added Create NIK fields for previously reviewed rows."""
+        detail = self.database.candidate_detail(candidate_id)
+        if not detail:
+            return False
+        current = {item["field_name"]: str(item["final_value"] or "").strip() for item in detail["fields"]}
+        updates: dict[str, str] = {}
+        for page in detail["pages"]:
+            if str(page.get("document_type")) != "KTP":
+                continue
+            text = str(page.get("raw_text") or "")
+            parsed = extract_fields(text, "KTP")
+            parsed.update(_extract_ktp_address_parts(text))
+            for name in ("nama_lengkap", "alamat_ktp", "alamat_jalan_ktp", "rt_rw_ktp",
+                         "kelurahan_ktp", "kabupaten_kota_ktp", "provinsi_ktp", "kecamatan_ktp"):
+                if not current.get(name) and parsed.get(name):
+                    updates[name] = parsed[name]
+        name = current.get("nama_lengkap") or updates.get("nama_lengkap", "")
+        for key, value in split_person_name(name).items():
+            if not current.get(key) and value:
+                updates[key] = value
+        join_date = current.get("joint_date")
+        if join_date:
+            for key in ("name_effective_date", "personal_effective_date"):
+                if not current.get(key):
+                    updates[key] = join_date
+        if not current.get("employee_class"):
+            updates["employee_class"] = "CTR"
+        if current.get("salary_admin_plan") and not current.get("salary_grade"):
+            updates["salary_grade"] = current["salary_admin_plan"]
+        province = current.get("provinsi_ktp") or updates.get("provinsi_ktp", "")
+        state = resolve_province_state(province)
+        if state and not current.get("provinsi_ktp_code"):
+            updates["provinsi_ktp_code"] = state.code
+        if not updates:
+            return False
+        self.save_review(candidate_id, updates, "SYSTEM_DERIVED")
+        return True
 
     def process(
         self,
