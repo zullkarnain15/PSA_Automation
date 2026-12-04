@@ -718,6 +718,17 @@ def _extract_ktp_address_parts(text: str) -> dict[str, str]:
 
     village = re.search(r"\bKEL(?:\.\s*|/DESA\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+KEC(?:\.|\s)|\s+RT\s*/?\s*RW|$)", source, re.I)
     district = re.search(r"\bKEC(?:\.\s*|AMATAN\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+DKI\s+JAKARTA|$)", source, re.I)
+    if not village or not district:
+        for i in range(address_index + 1, min(len(lines), address_index + 16)):
+            label = labels[i]
+            if not village and label in {"kel_desa", "kelurahan", "desa"}:
+                candidate = _next_value(lines, i)
+                if candidate:
+                    village = re.match(r"(.+)", candidate)
+            if not district and label in {"kecamatan", "kec"}:
+                candidate = _next_value(lines, i)
+                if candidate:
+                    district = re.match(r"(.+)", candidate)
     if village:
         result["kelurahan_ktp"] = clean_text(village.group(1)).upper()
     if district:
