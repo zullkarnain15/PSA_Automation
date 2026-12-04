@@ -223,6 +223,8 @@ def test_person_address_split_existing_row_and_checkpoint_callback(adapter):
     assert adapter.page.evaluate("window.addressValues") == {selector: data[field] for field, selector in ADDRESS_FIELDS.items()}
 
 
+
+
 def test_upload_failure_does_not_save_job(adapter):
     frame(adapter.page, job_body())
     adapter.page.evaluate("""()=>{

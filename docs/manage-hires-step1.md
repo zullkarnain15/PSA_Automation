@@ -110,6 +110,8 @@ hentikan jika identitas, nilai, atau keadaan simpan tidak cocok.
    Kecamatan, dan Provinsi. Kabupaten/Kota dibaca dari header KTP di bawah
    Provinsi (contoh `DKI JAKARTA` lalu `JAKARTA SELATAN`). Nama dipecah menjadi
    First/Middle/Last sesuai jumlah kata; nama satu kata memakai Last Name `.`.
+   Saat mengisi State di PeopleSoft, hanya field Kode Provinsi KTP yang dikirim
+   (`JR`, `JB`, dan seterusnya); teks nama provinsi tidak dikirim ke field State.
    Effective Date Nama dan Personal selalu mengikuti Join Date, Employee Class
    diisi `CTR`, dan Salary Grade mengikuti Salary Admin Plan.
 

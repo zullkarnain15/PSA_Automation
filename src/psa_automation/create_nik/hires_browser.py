@@ -376,6 +376,10 @@ class ManageHiresAdapter(PlaywrightPeopleSoftAdapter):
         history.click()
         self.click(row_id("DERIVED_ADDR_UPDATE_ADDRESS"))
         for field, identifier in ADDRESS_FIELDS.items():
+            # PeopleSoft State accepts the mapped code only (for example JR),
+            # never the descriptive province text (for example DKI Jakarta).
+            if field == "provinsi_ktp_code" and not values.get(field, "").strip():
+                raise HireReviewRequired("State Code Provinsi KTP belum tersedia pada review.")
             self.fill(element_id(identifier), values[field])
         self.click(element_id("DERIVED_ADDRESS_OK_PB"))
         self.one(row_id("DERIVED_ADDR_UPDATE_ADDRESS"))
