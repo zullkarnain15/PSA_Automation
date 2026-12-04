@@ -95,7 +95,7 @@ class MainWindow(ctk.CTk):
             "DASHBOARD": DashboardPage(self.content, database, lambda: self.show_page("HISTORY")),
             "BPJS KESEHATAN": BPJSKesehatanPage(self.content, database, settings_service, self.refresh_all),
             "BPJS DATA IDN": BPJSDataIDNPage(self.content, database, settings_service, self.refresh_all),
-            "CREATE EMPLOYEE ID": CreateNikPage(self.content, workspace_root or Path.cwd(), self.refresh_all),
+            "CREATE EMPLOYEE ID": CreateNikPage(self.content, workspace_root or Path.cwd(), self.refresh_all, settings_service),
             "UPLOAD DOCUMENT": UploadDocumentPage(self.content, database, settings_service, self.refresh_all),
             self.IDCRAFT_PAGE_ID: IdCardGeneratorPage(self.content, database, workspace_root or Path.cwd()),
             "HISTORY": HistoryPage(
@@ -179,6 +179,13 @@ class MainWindow(ctk.CTk):
                 refresh()
 
     def destroy(self) -> None:
+        create_page = getattr(self, "pages", {}).get("CREATE EMPLOYEE ID")
+        hires = getattr(create_page, "hires_dialog", None)
+        if hires and hires.winfo_exists() and hires.busy:
+            hires.session.stop()
+            hires.status.configure(text="Menutup aplikasi setelah worker berhenti dan checkpoint tersimpan…")
+            self.after(200, self.destroy)
+            return
         for page in getattr(self, "pages", {}).values():
             shutdown = getattr(page, "shutdown", None)
             if callable(shutdown):

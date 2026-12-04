@@ -11,6 +11,7 @@ playwright_datas, playwright_binaries, playwright_hidden = collect_all("playwrig
 datas = [
     ("assets/branding", "assets/branding"),
     ("assets/icons", "assets/icons"),
+    ("assets/create_nik", "assets/create_nik"),
 ]
 datas += customtkinter_datas + playwright_datas
 

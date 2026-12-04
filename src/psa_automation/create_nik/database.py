@@ -149,6 +149,28 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON create_nik_candidates(nik_created_at);
         """,
     ),
+    (
+        5,
+        """
+        CREATE TABLE create_nik_hires (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL, name_key TEXT NOT NULL, start_date TEXT NOT NULL,
+            job TEXT NOT NULL, location TEXT NOT NULL, company TEXT NOT NULL,
+            candidate_id INTEGER UNIQUE REFERENCES create_nik_candidates(id) ON DELETE RESTRICT,
+            status TEXT NOT NULL DEFAULT 'PERLU REVIEW',
+            checkpoint TEXT NOT NULL DEFAULT 'IMPORTED',
+            message TEXT NOT NULL DEFAULT '', conflict_json TEXT NOT NULL DEFAULT '[]',
+            employee_id TEXT, nik_created_at TEXT, contract_number TEXT,
+            owner TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(name_key, start_date)
+        );
+        CREATE TABLE create_nik_hire_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            hire_id INTEGER NOT NULL REFERENCES create_nik_hires(id),
+            checkpoint TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        """,
+    ),
 )
 
 
@@ -272,6 +294,14 @@ class CreateNikDatabase:
             return 0
         placeholders = ",".join("?" for _ in candidate_ids)
         ordered = sorted(candidate_ids)
+        protected = connection.execute(
+            f"""SELECT id FROM create_nik_candidates WHERE id IN ({placeholders})
+                AND (trim(coalesce(employee_id,''))!='' OR id IN
+                     (SELECT candidate_id FROM create_nik_hires WHERE candidate_id IS NOT NULL))""",
+            ordered,
+        ).fetchone()
+        if protected:
+            raise ValueError("Kandidat terkait Manage Hires/NIK tidak boleh dihapus atau di-reset.")
         cursor = connection.execute(
             f"DELETE FROM create_nik_candidates WHERE id IN ({placeholders})",
             ordered,
@@ -621,7 +651,7 @@ class CreateNikDatabase:
         with self.transaction() as connection:
             connection.execute(
                 """UPDATE create_nik_candidates
-                   SET employee_id=?, nik_created_at=?, updated_at=?
+                   SET employee_id=?, nik_created_at=coalesce(nik_created_at, ?), updated_at=?
                    WHERE id=?""",
                 (employee_id.strip(), timestamp, utc_now(), candidate_id),
             )
@@ -666,6 +696,9 @@ class CreateNikDatabase:
         reviewer = reviewed_by.strip() or "LOCAL_USER"
         now = utc_now()
         with self.transaction() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute("SELECT id FROM create_nik_hires WHERE candidate_id=? AND owner IS NOT NULL", (candidate_id,)).fetchone():
+                raise ValueError("Review tidak dapat diubah selama worker Create NIK aktif.")
             for field_name, new_value in values.items():
                 row = connection.execute(
                     """SELECT final_value, conflict_flag FROM create_nik_field_values

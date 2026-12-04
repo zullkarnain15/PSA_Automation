@@ -40,10 +40,15 @@ class PlaywrightPeopleSoftAdapter:
         if not base_url:
             raise AutomationError("BASE_URL_REQUIRED", "PeopleSoft Base URL wajib diisi pada Settings.")
         from playwright.sync_api import sync_playwright
-        self._playwright_manager = sync_playwright()
-        playwright = self._playwright_manager.start()
-        self.resources = self.browser_factory.launch(playwright)
-        self.page.on("dialog", self._handle_dialog)
+        # stop() belongs to the started Playwright runtime, not its context
+        # manager. Keeping the manager leaked the loop into subsequent sessions.
+        self._playwright_manager = sync_playwright().start()
+        try:
+            self.resources = self.browser_factory.launch(self._playwright_manager)
+            self.page.on("dialog", self._handle_dialog)
+        except Exception:
+            self.close()
+            raise
         try:
             self.page.goto(base_url, wait_until="domcontentloaded")
             self.waits.wait_until_stable(self.page)

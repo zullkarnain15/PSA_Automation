@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from tkinter import filedialog, messagebox
 from typing import Any, Callable
 
 import customtkinter as ctk
+from PIL import Image
+
+from psa_automation.create_nik.photo import copy_photo, default_photo
 
 from psa_automation.settings import AppSettings, SettingsService
 
@@ -26,6 +29,7 @@ class SettingsPage(ctk.CTkFrame):
         ("default_module", "Default Module", ("BPJS_KESEHATAN", "BPJS_DATA_IDN", "BOTH")),
         ("max_retries", "Max Retries", "number"),
         ("portal_ready_selector", "Portal Ready Selector (opsional)", "text"),
+        ("create_nik_date_format", "Format tanggal PeopleSoft Create NIK", ("%m/%d/%Y", "%d/%m/%Y")),
     ]
 
     def __init__(
@@ -84,6 +88,12 @@ class SettingsPage(ctk.CTkFrame):
                 secondary_button(body, "PILIH", lambda k=key, t=kind: self.pick(k, t), width=80, height=36).grid(row=row, column=2, padx=(0, SPACING["md"]), pady=7)
             variable.trace_add("write", self._mark_dirty)
         toggles_row = len(self.FIELD_SPECS)
+        photo_row = ctk.CTkFrame(body, fg_color="transparent")
+        photo_row.grid(row=toggles_row + 2, column=0, columnspan=3, sticky="ew", padx=16, pady=10)
+        self.photo_preview = ctk.CTkLabel(photo_row, text="Foto Default Create NIK")
+        self.photo_preview.pack(side="left", padx=8)
+        secondary_button(photo_row, "GANTI FOTO JPG", self.pick_default_photo, width=150).pack(side="left", padx=8)
+        ctk.CTkLabel(photo_row, text="Maksimal 300.000 byte. Salinan disimpan di data aplikasi.").pack(side="left")
         self.save_screenshot = ctk.BooleanVar()
         self.exact_length = ctk.BooleanVar()
         for offset, (label, var) in enumerate((("Save Screenshot on Failure", self.save_screenshot), ("Perketat KK/KTP tepat 16 digit", self.exact_length))):
@@ -111,6 +121,7 @@ class SettingsPage(ctk.CTkFrame):
             variable.set(str(values[key]))
         self.save_screenshot.set(settings.save_screenshot_on_failure)
         self.exact_length.set(settings.exact_national_id_length)
+        self._show_default_photo(settings)
         self._loading = False
         self.dirty_label.configure(text="Tersimpan", text_color=COLORS["success"])
 
@@ -118,6 +129,26 @@ class SettingsPage(ctk.CTkFrame):
         value = filedialog.askopenfilename(filetypes=[("Excel Workbook", "*.xlsx *.xlsm")]) if kind == "file" else filedialog.askdirectory()
         if value:
             self.variables[key].set(value)
+
+    def _show_default_photo(self, settings: AppSettings) -> None:
+        try:
+            with Image.open(default_photo(settings)) as photo:
+                self.default_photo_image = ctk.CTkImage(photo.copy(), size=(60, 80))
+            self.photo_preview.configure(text="", image=self.default_photo_image)
+        except (OSError, ValueError) as exc:
+            self.photo_preview.configure(text=str(exc), image=None)
+
+    def pick_default_photo(self) -> None:
+        selected = filedialog.askopenfilename(title="Foto Default Create NIK", filetypes=[("JPEG", "*.jpg *.jpeg")])
+        if not selected:
+            return
+        try:
+            owned = copy_photo(Path(selected))
+            settings = replace(self.service.load(), create_nik_default_photo=str(owned))
+            self.service.save(settings)
+            self._show_default_photo(settings)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Foto Default", str(exc))
 
     def change_workspace(self) -> None:
         if self.on_workspace_changed is None:
@@ -161,7 +192,7 @@ class SettingsPage(ctk.CTkFrame):
                 data[key] = int(data[key])
             except ValueError as exc:
                 raise ValueError(f"{key.replace('_', ' ').title()} harus berupa angka bulat.") from exc
-        return AppSettings(**data, save_screenshot_on_failure=self.save_screenshot.get(), exact_national_id_length=self.exact_length.get())
+        return replace(self.service.load(), **data, save_screenshot_on_failure=self.save_screenshot.get(), exact_national_id_length=self.exact_length.get())
 
     def save(self) -> None:
         try:

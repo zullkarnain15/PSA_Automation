@@ -53,6 +53,13 @@ FIELD_LABELS = {
     "hubungan_kontak_darurat": "Hubungan Kontak",
     "telepon_kontak_darurat": "Telepon Darurat",
     "alamat_kontak_darurat": "Alamat Kontak Darurat",
+    "alamat_jalan_ktp": "Alamat Jalan KTP",
+    "rt_rw_ktp": "RT/RW KTP",
+    "provinsi_ktp_code": "Kode Provinsi KTP",
+    "salary_grade": "Salary Grade",
+    "employee_class": "Employee Class (CTR)",
+    "name_effective_date": "Effective Date Nama",
+    "personal_effective_date": "Effective Date Personal",
 }
 
 
@@ -266,7 +273,7 @@ class ReviewDetailDialog(ctk.CTkToplevel):
         self.scan_button.pack(side="left", padx=(0, 8), pady=7)
 
         cards_frame = ctk.CTkFrame(controls, fg_color="transparent")
-        cards_frame.pack(fill="both", expand=True, pady=(6, 0))
+        cards_frame.pack(fill="x", pady=(6, 0))
         self.cards: dict[str, StatCard] = {}
         for index, (label, accent) in enumerate((
             ("KANDIDAT BARU", COLORS["blue"]),
@@ -543,7 +550,7 @@ class ReviewDetailDialog(ctk.CTkToplevel):
                 font=(FONT_FAMILY, 10),
             )
             entry.insert(0, str(item.get("final_value") or ""))
-            if field_name in {"provinsi_lahir_code", "agama_code", "masa_kontrak_code"}:
+            if field_name in {"provinsi_lahir_code", "provinsi_ktp_code", "agama_code", "masa_kontrak_code"}:
                 entry.configure(state="disabled")
             entry.grid(row=0, column=1, sticky="ew", padx=(0, 9), pady=(6, 1))
             self.entries[field_name] = entry
@@ -587,9 +594,13 @@ class CreateNikPage(ctk.CTkFrame):
         parent: Any,
         workspace_root: Path,
         on_changed: Callable[[], None] | None = None,
+        settings_service=None,
     ) -> None:
         super().__init__(parent, fg_color=COLORS["background"])
         self.workspace_root = Path(workspace_root)
+        from psa_automation.settings import SettingsService
+        self.settings_service = settings_service or SettingsService(self.workspace_root / "config" / "settings.json")
+        self.hires_dialog = None
         self.database = CreateNikDatabase(self.workspace_root / "data" / "review_data.db")
         self.database.migrate()
         self.database.recover_interrupted()
@@ -618,6 +629,9 @@ class CreateNikPage(ctk.CTkFrame):
         header = ctk.CTkFrame(self, fg_color=COLORS["surface"], corner_radius=0, height=48)
         header.pack(fill="x")
         header.pack_propagate(False)
+        secondary_button(header, "MANAGE HIRES / CREATE NIK", self.open_manage_hires, width=210, height=32).pack(
+            side="right", padx=SPACING["md"], pady=8
+        )
         title_block = ctk.CTkFrame(header, fg_color="transparent")
         title_block.pack(side="left", padx=SPACING["md"], pady=5)
         ctk.CTkLabel(
@@ -684,6 +698,17 @@ class CreateNikPage(ctk.CTkFrame):
             card = StatCard(cards_frame, label, accent, compact=True)
             card.grid(row=0, column=index, sticky="ew", padx=3)
             self.cards[label] = card
+        self.activity_label = ctk.CTkLabel(
+            controls, text="Siap diproses.", anchor="w", height=18,
+            text_color=COLORS["muted"], font=(FONT_FAMILY, 9),
+        )
+        self.activity_label.pack(fill="x", padx=3, pady=(4, 2))
+        self.activity_progress = ctk.CTkProgressBar(
+            controls, height=6, mode="indeterminate",
+            fg_color=COLORS["border"], progress_color=COLORS["yellow"],
+        )
+        self.activity_progress.set(0)
+        self.activity_progress.pack(fill="x", padx=3, pady=(0, 4))
         activity = ctk.CTkFrame(
             top,
             fg_color=COLORS["surface"],
@@ -1037,6 +1062,16 @@ class CreateNikPage(ctk.CTkFrame):
         if selected:
             self.root_var.set(selected)
 
+    def open_manage_hires(self) -> None:
+        if self.runner.running:
+            messagebox.showinfo("Create NIK", "Tunggu ekstraksi selesai sebelum membuka Manage Hires.")
+            return
+        if self.hires_dialog and self.hires_dialog.winfo_exists():
+            self.hires_dialog.lift()
+            return
+        from psa_automation.ui.hires_dialog import ManageHiresDialog
+        self.hires_dialog = ManageHiresDialog(self, self.settings_service)
+
     def scan_folder(self) -> None:
         root = Path(self.root_var.get().strip())
         if not root.is_dir():
@@ -1100,7 +1135,11 @@ class CreateNikPage(ctk.CTkFrame):
             "PDF dan Excel asli tidak akan dihapus. Kandidat akan muncul sebagai NEW setelah scan ulang.",
         ):
             return
-        deleted = self.database.reset_packages(packages)
+        try:
+            deleted = self.database.reset_packages(packages)
+        except ValueError as exc:
+            messagebox.showerror("Delete / Reset", str(exc))
+            return
         messagebox.showinfo(
             "Delete / Reset",
             f"{deleted} record kandidat dihapus. File sumber tetap aman.",
@@ -1123,7 +1162,11 @@ class CreateNikPage(ctk.CTkFrame):
             "PDF dan Excel asli tidak akan dihapus. Setelah itu kandidat dapat di-scan dan diproses ulang.",
         ):
             return
-        deleted = self.database.reset_candidate_history(candidate_ids)
+        try:
+            deleted = self.database.reset_candidate_history(candidate_ids)
+        except ValueError as exc:
+            messagebox.showerror("Delete Review", str(exc))
+            return
         self.checked_ids.difference_update(candidate_ids)
         self.refresh()
         messagebox.showinfo(
@@ -1136,6 +1179,7 @@ class CreateNikPage(ctk.CTkFrame):
     def cancel(self) -> None:
         if self.runner.running:
             self.runner.token.cancel()
+            self.activity_label.configure(text="Membatalkan di titik aman…")
             self.status_label.configure(text="Membatalkan di titik aman…")
 
     def poll_events(self) -> None:
@@ -1167,6 +1211,7 @@ class CreateNikPage(ctk.CTkFrame):
                     self.on_changed()
             elif event.kind == "error":
                 self._set_busy(False)
+                self.activity_label.configure(text="Proses gagal.")
                 self.status_label.configure(text="Proses gagal.")
                 messagebox.showerror("Create Employee ID", str(event.payload[0]))
         self.after(120, self.poll_events)
@@ -1267,6 +1312,19 @@ class CreateNikPage(ctk.CTkFrame):
             messagebox.showerror("Review Detail", str(exc))
 
     def _set_busy(self, busy: bool) -> None:
+        if busy:
+            self.activity_progress.configure(mode="indeterminate")
+            self.activity_progress.start()
+            self.activity_label.configure(
+                text="Memindai folder…" if self.task_kind == "scan" else "Ekstraksi sedang berjalan…"
+            )
+        else:
+            self.activity_progress.stop()
+            self.activity_progress.configure(mode="determinate")
+            self.activity_progress.set(0)
+            self.activity_label.configure(
+                text="Proses dibatalkan." if self.runner.token.cancelled else "Proses selesai."
+            )
         state = "disabled" if busy else "normal"
         for button in (
             self.select_button,
@@ -1282,4 +1340,7 @@ class CreateNikPage(ctk.CTkFrame):
             self.progress.set(0)
 
     def shutdown(self) -> None:
+        if self.hires_dialog and self.hires_dialog.winfo_exists():
+            self.hires_dialog.session.stop()
+        self.activity_progress.stop()
         self.runner.token.cancel()

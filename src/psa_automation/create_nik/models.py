@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .hires_validation import HIRE_REVIEW_FIELDS
+
 
 EXTRACTION_VERSION = "2.2"
 
@@ -66,6 +68,7 @@ FIELD_ORDER = (
     "hubungan_kontak_darurat",
     "telepon_kontak_darurat",
     "alamat_kontak_darurat",
+    *HIRE_REVIEW_FIELDS,
 )
 
 DEFAULT_REQUIRED_FIELDS = ("nama_lengkap", "nik_ktp", "jabatan", "cabang")

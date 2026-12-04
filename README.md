@@ -144,4 +144,8 @@ Jika memakai PyInstaller, bundel source, `psa-automation-logo-v3.png`, `psa-auto
 
 ## Batasan validasi langsung
 
+Panduan Create NIK / Manage Hires sampai Add Job, batas recovery, referensi yang
+masih diperlukan, dan checklist uji satu kandidat tersedia di
+[Manage Hires Step 1](docs/manage-hires-step1.md).
+
 Locator login dan Data IDN dari requirement sudah diterapkan. Validasi langsung tetap diperlukan untuk struktur frame, result row, indikator busy, teks error lokal, dialog Correct History, serta portal-ready selector pada environment production.

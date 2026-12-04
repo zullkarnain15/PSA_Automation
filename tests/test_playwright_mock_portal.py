@@ -16,6 +16,21 @@ pytestmark = [pytest.mark.integration]
 NIK = "00001234567"
 
 
+def test_adapter_close_releases_runtime_for_next_session() -> None:
+    import asyncio
+
+    if find_installed_edge() is None:
+        pytest.skip("Microsoft Edge tidak terpasang.")
+    for _ in range(2):
+        adapter = PlaywrightPeopleSoftAdapter(PeopleSoftBrowserFactory(headless=True))
+        try:
+            adapter.open("data:text/html,<p>Synthetic session</p>")
+        finally:
+            adapter.close()
+        with pytest.raises(RuntimeError, match="no running event loop"):
+            asyncio.get_running_loop()
+
+
 def test_mock_portal_runs_both_real_playwright_flows() -> None:
     if find_installed_edge() is None:
         pytest.skip("Microsoft Edge tidak terpasang.")

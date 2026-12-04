@@ -31,9 +31,19 @@ class AppSettings:
     portal_ready_selector: str = ""
     remembered_username: str = ""
     remember_username: bool = False
+    create_nik_default_photo: str = ""
+    create_nik_date_format: str = "%m/%d/%Y"
 
     def validate(self) -> dict[str, str]:
         errors: dict[str, str] = {}
+        if self.create_nik_date_format not in {"%m/%d/%Y", "%d/%m/%Y"}:
+            errors["create_nik_date_format"] = "Format tanggal PeopleSoft tidak dikenal."
+        if self.create_nik_default_photo:
+            from psa_automation.create_nik.photo import validate_photo
+            try:
+                validate_photo(Path(self.create_nik_default_photo))
+            except ValueError as exc:
+                errors["create_nik_default_photo"] = str(exc)
         if self.header_row < 1:
             errors["header_row"] = "Header Row minimal 1."
         if not 1 <= self.navigation_timeout <= 3600:

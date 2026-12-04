@@ -413,6 +413,10 @@ class CreateNikService:
 
     def save_review(self, candidate_id: int, values: dict[str, str], reviewed_by: str = "LOCAL_USER") -> str:
         prepared_values = dict(values)
+        address_state = resolve_province_state(prepared_values.get("provinsi_ktp", ""))
+        prepared_values["provinsi_ktp_code"] = address_state.code if address_state else ""
+        if address_state:
+            prepared_values["provinsi_ktp"] = address_state.description
         state = resolve_province_state(prepared_values.get("provinsi_lahir", ""))
         prepared_values["provinsi_lahir_code"] = state.code if state else ""
         if state:
