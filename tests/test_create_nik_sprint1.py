@@ -100,6 +100,20 @@ JAGAKARSA"""
     assert fields["kecamatan_ktp"] == "JAGAKARSA"
 
 
+def test_ktp_parser_handles_compact_kecamatan_label() -> None:
+    text = """PROVINSI DKI JAKARTA
+JAKARTA SELATAN
+Alamat
+JL. GANDARIA NO. 96
+RT/RW
+008/002
+Kel/Desa
+JAGAKARSA
+KecamatanJAGAKARSA"""
+    fields = extract_fields(text, "KTP")
+    assert fields["kecamatan_ktp"] == "JAGAKARSA"
+
+
 def test_agreed_person_name_split_rules() -> None:
     assert split_person_name("ZULKARNAIN") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "."}
     assert split_person_name("ZULKARNAIN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "", "last_name": "SHIDDIQ"}

@@ -697,9 +697,7 @@ def _extract_ktp_address_parts(text: str) -> dict[str, str]:
         address_index = next(i for i, label in enumerate(labels) if label == "alamat" or label.startswith("alamat_"))
     except StopIteration:
         return {}
-    source = _next_value(lines, address_index)
-    if not source and ":" in lines[address_index]:
-        source = lines[address_index].split(":", 1)[1]
+    source = lines[address_index].split(":", 1)[1] if ":" in lines[address_index] else _next_value(lines, address_index)
     if not source:
         match = re.search(r"(?:^|\n)\s*Alamat\s*[:;]\s*([^\n]+)", text, re.I)
         source = match.group(1) if match else ""
@@ -716,17 +714,21 @@ def _extract_ktp_address_parts(text: str) -> dict[str, str]:
     if rt:
         result["rt_rw_ktp"] = f"{int(rt.group(1)):03d}/{int(rt.group(2)):03d}"
 
-    village = re.search(r"\bKEL(?:\.\s*|/DESA\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+KEC(?:\.|\s)|\s+RT\s*/?\s*RW|$)", source, re.I)
+    village = re.search(r"\bKEL(?:\.\s*|/DESA\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+KEC(?:\.|AMATAN\b|\s)|\s+RT\s*/?\s*RW|$)", source, re.I)
     district = re.search(r"\bKEC(?:\.\s*|AMATAN\s+|\s+)([A-Z][A-Z .'-]+?)(?=\s+DKI\s+JAKARTA|$)", source, re.I)
     if not village or not district:
         for i in range(address_index + 1, min(len(lines), address_index + 16)):
             label = labels[i]
-            if not village and label in {"kel_desa", "kelurahan", "desa"}:
+            if not village and (label in {"kel_desa", "kelurahan", "desa"} or label.startswith("kelurahan") or label.startswith("kel_desa")):
                 candidate = _next_value(lines, i)
+                if not candidate:
+                    candidate = re.sub(r"^KEL(?:URAHAN)?\s*(?:/\s*DESA)?\s*", "", lines[i], flags=re.I)
                 if candidate:
                     village = re.match(r"(.+)", candidate)
-            if not district and label in {"kecamatan", "kec"}:
+            if not district and (label in {"kecamatan", "kec"} or label.startswith("kecamatan")):
                 candidate = _next_value(lines, i)
+                if not candidate:
+                    candidate = re.sub(r"^KECAMATAN\s*", "", lines[i], flags=re.I)
                 if candidate:
                     district = re.match(r"(.+)", candidate)
     if village:
