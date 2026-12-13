@@ -269,5 +269,113 @@ MIGRATIONS: list[tuple[int, str]] = [
             ON id_card_face_cache(source_sha256);
         """,
     ),
+    (
+        12,
+        """
+        CREATE TABLE IF NOT EXISTS id_card_templates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            source_path TEXT NOT NULL DEFAULT '',
+            asset_path TEXT NOT NULL,
+            thumbnail_path TEXT,
+            width_mm REAL NOT NULL,
+            height_mm REAL NOT NULL,
+            orientation TEXT NOT NULL,
+            front_json TEXT NOT NULL DEFAULT '[]',
+            back_json TEXT NOT NULL DEFAULT '[]',
+            is_default INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_templates_default
+            ON id_card_templates(is_default);
+        """,
+    ),
+    (
+        13,
+        """
+        CREATE TABLE IF NOT EXISTS id_card_production_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            production_id TEXT NOT NULL UNIQUE,
+            production_datetime TEXT NOT NULL,
+            template_id INTEGER,
+            template_name TEXT NOT NULL,
+            template_version TEXT NOT NULL DEFAULT '1',
+            production_type TEXT NOT NULL,
+            company TEXT NOT NULL DEFAULT '',
+            total_employee INTEGER NOT NULL DEFAULT 0,
+            total_success INTEGER NOT NULL DEFAULT 0,
+            total_failed INTEGER NOT NULL DEFAULT 0,
+            total_skipped INTEGER NOT NULL DEFAULT 0,
+            output_directory TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL,
+            duration_seconds REAL,
+            created_by TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            original_production_reference TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS id_card_production_details (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES id_card_production_batches(id) ON DELETE CASCADE,
+            nik TEXT NOT NULL,
+            employee_name TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL DEFAULT '',
+            branch TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT '',
+            job_title TEXT NOT NULL DEFAULT '',
+            photo_reference TEXT NOT NULL DEFAULT '',
+            photo_hash TEXT NOT NULL DEFAULT '',
+            output_file_path TEXT NOT NULL DEFAULT '',
+            pdf_page_number INTEGER,
+            card_position TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL,
+            error_message TEXT NOT NULL DEFAULT '',
+            production_timestamp TEXT NOT NULL,
+            original_production_reference TEXT,
+            reprint_reason TEXT NOT NULL DEFAULT '',
+            snapshot_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_batches_datetime
+            ON id_card_production_batches(production_datetime);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_batches_status
+            ON id_card_production_batches(status);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_batches_type
+            ON id_card_production_batches(production_type);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_details_batch
+            ON id_card_production_details(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_details_nik
+            ON id_card_production_details(nik);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_details_company
+            ON id_card_production_details(company);
+        CREATE INDEX IF NOT EXISTS idx_id_card_production_details_status
+            ON id_card_production_details(status);
+        """,
+    ),
+    (
+        14,
+        """
+        CREATE TABLE IF NOT EXISTS id_card_label_exports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            batch_id INTEGER NOT NULL REFERENCES id_card_production_batches(id) ON DELETE CASCADE,
+            preset_name TEXT NOT NULL,
+            output_path TEXT NOT NULL,
+            printer_name TEXT NOT NULL DEFAULT '',
+            offset_x_mm REAL NOT NULL DEFAULT 0,
+            offset_y_mm REAL NOT NULL DEFAULT 0,
+            start_position INTEGER NOT NULL DEFAULT 0,
+            label_count INTEGER NOT NULL DEFAULT 0,
+            sheet_count INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_id_card_label_exports_batch
+            ON id_card_label_exports(batch_id);
+        CREATE INDEX IF NOT EXISTS idx_id_card_label_exports_created
+            ON id_card_label_exports(created_at);
+        """,
+    ),
 ]
 

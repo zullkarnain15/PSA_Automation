@@ -29,6 +29,23 @@ from psa_automation.id_card.yunet import (
     YuNetRuntime,
     get_yunet_runtime,
 )
+from psa_automation.id_card.template import (
+    DEFAULT_ID_CARD_TEMPLATE,
+    IdCardTemplateService,
+    TemplateGenerationResult,
+)
+from psa_automation.id_card.template_studio import (
+    DEFAULT_CARD_HEIGHT_MM,
+    DEFAULT_CARD_WIDTH_MM,
+    EmployeeMasterRecord,
+    EmployeeMasterRepository,
+    TemplateRecord,
+    TemplateRenderer,
+    TemplateRepository,
+    resolve_dynamic_value,
+)
+from psa_automation.id_card.production_history import ProductionHistoryRepository
+from psa_automation.id_card.label_print import LABEL_PRESETS, LabelLayout, LabelPrintService, LabelPreset
 
 __all__ = [
     "BatchProcessResult",
@@ -54,4 +71,20 @@ __all__ = [
     "YuNetRuntime",
     "get_modnet_runtime",
     "get_yunet_runtime",
+    "DEFAULT_ID_CARD_TEMPLATE",
+    "IdCardTemplateService",
+    "TemplateGenerationResult",
+    "DEFAULT_CARD_HEIGHT_MM",
+    "DEFAULT_CARD_WIDTH_MM",
+    "EmployeeMasterRecord",
+    "EmployeeMasterRepository",
+    "TemplateRecord",
+    "TemplateRenderer",
+    "TemplateRepository",
+    "resolve_dynamic_value",
+    "ProductionHistoryRepository",
+    "LABEL_PRESETS",
+    "LabelLayout",
+    "LabelPrintService",
+    "LabelPreset",
 ]

@@ -21,12 +21,16 @@ from psa_automation.id_card import (
     PhotoProcessingConfig,
     PhotoRecord,
     PhotoStatus,
+    DEFAULT_ID_CARD_TEMPLATE,
+    IdCardTemplateService,
 )
 from psa_automation.id_card.crop import CROP_ASPECT_RATIO, coerce_fixed_crop, largest_fixed_crop
 from psa_automation.workers import TaskRunner
 
 from ..theme import COLORS, FONT_FAMILY, RADIUS, SPACING
 from ..widgets import DataTable, PageHeader, StatCard, primary_button, secondary_button
+from .id_card_template_studio import TemplateManagerTab, TemplateOutputTab
+from .id_card_production_history import ProductionHistoryTab
 
 
 BACKGROUND_PRESETS = {
@@ -460,9 +464,13 @@ class ManualPhotoEditor(ctk.CTkToplevel):
 class IdCardGeneratorPage(ctk.CTkFrame):
     def __init__(self, parent: Any, database: Database, workspace_root: Path) -> None:
         super().__init__(parent, fg_color=COLORS["background"])
+        self.database = database
+        self.workspace_root = Path(workspace_root).resolve()
         self.service = IdCardPhotoService(database, workspace_root)
+        self.template_service = IdCardTemplateService()
         self.task_runner = TaskRunner()
         self.task_kind = ""
+        self.workspace_root = Path(workspace_root).resolve()
         self.current_root: Path | None = None
         self.records: list[PhotoRecord] = []
         self.selected_ids: set[int] = set()
@@ -481,10 +489,27 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         photo_tab = self.tabs.add("Photo Processing")
         for name in ("Template Manager", "Generate & Print", "Production History"):
             tab = self.tabs.add(name)
-            ctk.CTkLabel(
-                tab, text=f"{name}\nTersedia pada sprint berikutnya.",
-                text_color=COLORS["muted"], font=(FONT_FAMILY, 15, "bold"),
-            ).pack(expand=True)
+            if name == "Template Manager":
+                self.template_manager_tab = TemplateManagerTab(tab, database, self.workspace_root)
+                self.template_manager_tab.pack(fill="both", expand=True)
+            elif name == "Generate & Print":
+                self.template_output_tab = TemplateOutputTab(
+                    tab,
+                    database,
+                    self.workspace_root,
+                    lambda: self.records,
+                    lambda: self.selected_ids,
+                    status_callback=self._set_photo_export_status,
+                )
+                self.template_output_tab.pack(fill="both", expand=True)
+            else:
+                self.production_history_tab = ProductionHistoryTab(
+                    tab,
+                    database,
+                    self.workspace_root,
+                    reprint_callback=self.template_output_tab.reprint_details,
+                )
+                self.production_history_tab.pack(fill="both", expand=True)
         self._build_photo_tab(photo_tab)
         self.after(120, self._poll_events)
 
@@ -608,6 +633,8 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         secondary_button(actions, "REPLACE PHOTO", self.replace_photo, width=110, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(actions, "REAPPLY AUTO CROP", self.reapply_auto_crop, width=135, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(actions, "RETRY", self.retry, width=70, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        primary_button(actions, "EXPORT PDF", self.export_selected_pdf, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(actions, "EXPORT ALL PDF", self.export_all_pdf, width=115, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         self.cancel_button = secondary_button(actions, "CANCEL", self.cancel, width=75, height=28, fg_color=COLORS["danger"], state="disabled")
         self.cancel_button.configure(font=button_font)
         self.cancel_button.pack(side="right", padx=6, pady=6)
@@ -615,6 +642,119 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         actions.pack(fill="x", side="bottom", pady=(2, 3))
         config.pack(fill="x", side="bottom", pady=(2, 1))
         body.pack(fill="both", expand=True)
+
+    def _set_photo_export_status(self, message: str) -> None:
+        if hasattr(self, "progress_text"):
+            self.progress_text.set(message)
+
+    def export_selected_pdf(self) -> None:
+        """Export checked rows or the active table row from Photo Processing."""
+        table_selection = self.table.tree.selection()
+        if table_selection:
+            self.selected_ids.update(int(item) for item in table_selection)
+        self.template_output_tab.generate(False)
+
+    def export_all_pdf(self) -> None:
+        self.template_output_tab.generate(True)
+
+    def _build_template_tab(self, parent: Any) -> None:
+        content = ctk.CTkFrame(parent, fg_color=COLORS["background"])
+        content.pack(fill="both", expand=True, padx=SPACING["lg"], pady=SPACING["md"])
+
+        PageHeader(
+            content,
+            "GENERATE & PRINT ID CARD",
+            "Gunakan template PDF PSA; isi foto hasil proses, NIK, dan nama karyawan.",
+            compact=True,
+        ).pack(fill="x", pady=(0, SPACING["md"]))
+
+        form = ctk.CTkFrame(
+            content,
+            fg_color=COLORS["surface"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=RADIUS["md"],
+        )
+        form.pack(fill="x", pady=(0, SPACING["md"]))
+        form.grid_columnconfigure(1, weight=1)
+
+        self.template_path_var = ctk.StringVar(value=str(DEFAULT_ID_CARD_TEMPLATE))
+        self.template_output_var = ctk.StringVar(
+            value=str(self.workspace_root / "output" / "id_cards")
+        )
+        for row, (label, variable, button_label, command) in enumerate((
+            ("TEMPLATE PDF", self.template_path_var, "BROWSE", self._browse_template),
+            ("OUTPUT FOLDER", self.template_output_var, "BROWSE", self._browse_template_output),
+        )):
+            ctk.CTkLabel(
+                form, text=label, font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"],
+            ).grid(row=row, column=0, padx=(12, 8), pady=9, sticky="w")
+            ctk.CTkEntry(form, textvariable=variable).grid(row=row, column=1, padx=4, pady=9, sticky="ew")
+            secondary_button(form, button_label, command, width=82, height=28).grid(
+                row=row, column=2, padx=(4, 12), pady=9,
+            )
+
+        ctk.CTkLabel(
+            content,
+            text="Output menggunakan ukuran halaman template (154.20 x 243.78 pt / 54.4 x 85.9 mm). "
+            "Pastikan foto sudah berstatus READY sebelum generate.",
+            text_color=COLORS["muted"], justify="left", anchor="w",
+        ).pack(fill="x", pady=(0, SPACING["md"]))
+
+        actions = ctk.CTkFrame(content, fg_color="transparent")
+        actions.pack(fill="x")
+        primary_button(
+            actions, "GENERATE SELECTED", lambda: self.generate_cards(False), width=155, height=32,
+        ).pack(side="left", padx=(0, 6))
+        secondary_button(
+            actions, "GENERATE ALL", lambda: self.generate_cards(True), width=120, height=32,
+        ).pack(side="left")
+        self.template_status_var = ctk.StringVar(value="Belum ada output")
+        ctk.CTkLabel(
+            actions, textvariable=self.template_status_var, text_color=COLORS["muted"],
+        ).pack(side="left", padx=12)
+
+    def _browse_template(self) -> None:
+        selected = filedialog.askopenfilename(
+            parent=self,
+            title="Pilih template ID card",
+            filetypes=[("PDF", "*.pdf")],
+        )
+        if selected:
+            self.template_path_var.set(selected)
+
+    def _browse_template_output(self) -> None:
+        selected = filedialog.askdirectory(parent=self, title="Pilih folder output ID card")
+        if selected:
+            self.template_output_var.set(selected)
+
+    def generate_cards(self, all_records: bool) -> None:
+        if self.task_runner.running:
+            return
+        template_path = Path(self.template_path_var.get().strip())
+        output_dir = Path(self.template_output_var.get().strip())
+        records = [
+            record for record in self.records
+            if all_records or record.id in self.selected_ids
+        ]
+        if not records:
+            messagebox.showinfo("Generate ID Card", "Pilih minimal satu foto.", parent=self)
+            return
+        missing = [record.employee_name for record in records if not record.processed_path]
+        if missing:
+            messagebox.showinfo(
+                "Generate ID Card",
+                "Foto berikut belum diproses:\n" + "\n".join(missing[:12]),
+                parent=self,
+            )
+            return
+        self.task_kind = "template"
+        self.template_status_var.set("Membuat PDF...")
+        self._start_task(
+            lambda progress, cancel: self.template_service.generate_many(
+                records, template_path, output_dir, progress, cancel,
+            )
+        )
 
     def _config(self) -> PhotoProcessingConfig:
         background = BACKGROUND_PRESETS[self.background_preset_var.get()]
@@ -708,10 +848,17 @@ class IdCardGeneratorPage(ctk.CTkFrame):
                     self._load_records()
                     cancelled = getattr(event.payload, "cancelled", False)
                     self.progress_text.set("Dibatalkan" if cancelled else "Selesai")
+                    if self.task_kind == "template":
+                        count = len(event.payload)
+                        self.template_status_var.set(
+                            "Dibatalkan" if cancelled else f"Selesai: {count} PDF"
+                        )
                     self.cancel_button.configure(state="disabled")
                 elif event.kind == "error":
                     exc, _traceback = event.payload
                     self.progress_text.set("Gagal")
+                    if self.task_kind == "template":
+                        self.template_status_var.set(f"Gagal: {exc}")
                     self.cancel_button.configure(state="disabled")
                     messagebox.showerror("IDCraft Studio", str(exc), parent=self)
         except queue.Empty:
@@ -739,6 +886,7 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             (not query or query in " ".join((record.emplid, record.employee_name, record.branch, record.notes)).casefold())]
 
     def _refresh_table(self) -> None:
+        selection = tuple(self.table.tree.selection())
         self.table.tree.delete(*self.table.tree.get_children())
         for index, record in enumerate(self._filtered_records()):
             self.table.tree.insert(
@@ -748,6 +896,12 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             )
         self.table.tree.tag_configure("even", background=COLORS["surface"])
         self.table.tree.tag_configure("odd", background=COLORS["surface_alt"])
+        restored = [item for item in selection if self.table.tree.exists(item)]
+        if restored:
+            self.table.tree.selection_set(restored)
+            self.table.tree.focus(restored[0])
+            self.table.tree.see(restored[0])
+        self._show_preview()
 
     def _table_click(self, event: Any) -> None:
         if self.table.tree.identify_region(event.x, event.y) == "cell" and self.table.tree.identify_column(event.x) == "#1":
@@ -783,6 +937,9 @@ class IdCardGeneratorPage(ctk.CTkFrame):
     def _show_preview(self) -> None:
         record = self._active_record()
         if not record:
+            self._preview_images.clear()
+            self.original_preview.configure(text="Pilih foto", image=None)
+            self.processed_preview.configure(text="Belum diproses", image=None)
             return
         self._preview_images.clear()
         self._set_preview(self.original_preview, record.source_path, "Foto tidak tersedia")
@@ -834,3 +991,5 @@ class IdCardGeneratorPage(ctk.CTkFrame):
     def shutdown(self) -> None:
         if self.task_runner.running:
             self.task_runner.token.cancel()
+        if hasattr(self, "template_output_tab"):
+            self.template_output_tab.shutdown()
