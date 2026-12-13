@@ -563,6 +563,7 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             ("selected", "✓", 42), ("emplid", "EMPLID", 90), ("name", "NAMA", 170),
             ("branch", "CABANG", 110), ("status", "STATUS", 75), ("notes", "NOTES", 260),
         ])
+        self.table.tree.configure(selectmode="extended")
         self.table.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
         self.table.tree.bind("<Button-1>", self._table_click)
         self.table.tree.bind("<<TreeviewSelect>>", lambda _event: self._show_preview())
@@ -635,6 +636,7 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         secondary_button(actions, "RETRY", self.retry, width=70, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         primary_button(actions, "EXPORT PDF", self.export_selected_pdf, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(actions, "EXPORT ALL PDF", self.export_all_pdf, width=115, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(actions, "PRINT LABEL", self.template_output_tab.open_label_print, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         self.cancel_button = secondary_button(actions, "CANCEL", self.cancel, width=75, height=28, fg_color=COLORS["danger"], state="disabled")
         self.cancel_button.configure(font=button_font)
         self.cancel_button.pack(side="right", padx=6, pady=6)

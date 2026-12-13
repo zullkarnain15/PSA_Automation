@@ -277,6 +277,7 @@ class TemplateOutputTab(ctk.CTkFrame):
         self.runner = TaskRunner()
         self.templates: list[TemplateRecord] = []
         self.template_map: dict[str, TemplateRecord] = {}
+        self.last_batch_id: int | None = None
         self._build()
         self.refresh()
         self.after(120, self._poll)
@@ -317,7 +318,10 @@ class TemplateOutputTab(ctk.CTkFrame):
             self.output_var.set(selected)
 
     def open_label_print(self) -> None:
-        LabelPrintDialog(self, self.database, self.workspace_root)
+        if self.runner.running:
+            messagebox.showinfo("Print Label", "Tunggu export ID Card selesai sebelum membuka Print Label.", parent=self)
+            return
+        LabelPrintDialog(self, self.database, self.workspace_root, self.last_batch_id)
 
     def _data_for(self, record: Any, master: dict[str, Any]) -> dict[str, Any]:
         values = dict(master)
@@ -424,6 +428,7 @@ class TemplateOutputTab(ctk.CTkFrame):
             company=next(iter(companies)) if len(companies) == 1 else ("MULTI" if companies else ""),
         )
         batch_id = int(batch["id"])
+        self.last_batch_id = batch_id
         completed = 0
         for index, record in enumerate(records, 1):
             if cancel.is_set():
