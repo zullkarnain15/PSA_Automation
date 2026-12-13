@@ -1,6 +1,6 @@
 from .dashboard import DashboardPage
 from .bpjs_kesehatan_page import BPJSDataIDNPage, BPJSKesehatanPage
-from .create_nik_page import CreateNikPage
+from .create_nik_workspace_page import CreateNikPage
 from .history import HistoryPage
 from .id_card_generator_page import IdCardGeneratorPage
 from .import_page import ImportPage

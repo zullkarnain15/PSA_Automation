@@ -120,6 +120,25 @@ def test_agreed_person_name_split_rules() -> None:
     assert split_person_name("ZULKARNAIN KURNIAWAN SHIDDIQ") == {"first_name": "ZULKARNAIN", "middle_name": "KURNIAWAN", "last_name": "SHIDDIQ"}
 
 
+def test_partial_review_keeps_state_and_replaces_stale_name_parts(tmp_path):
+    database = CreateNikDatabase(tmp_path / "review.db")
+    database.migrate()
+    service = CreateNikService(database, tmp_path / "reports")
+    _, records = database.create_batch(tmp_path, "TEST", [CandidatePackage(tmp_path, "Synthetic", (), "NEW")])
+    cid = records[0][0]
+    database.save_review(cid, {"nama_lengkap": "NAMA TENGAH CONTOH", "first_name": "OLD",
+                              "middle_name": "OLD", "last_name": "OLD", "provinsi_lahir_code": "JR"}, "TEST")
+    assert service.repair_review_fields(cid)
+    service.save_review(cid, {"jabatan": "STAFF"})
+    fields = {row["field_name"]: row["final_value"] for row in database.candidate_detail(cid)["fields"]}
+    assert fields["provinsi_ktp_code"] == fields["provinsi_lahir_code"] == "JR"
+    assert (fields["first_name"], fields["middle_name"], fields["last_name"]) == ("NAMA", "TENGAH", "CONTOH")
+    service.save_review(cid, {"nama_lengkap": "SINTETIS"})
+    fields = {row["field_name"]: row["final_value"] for row in database.candidate_detail(cid)["fields"]}
+    assert (fields["first_name"], fields["middle_name"], fields["last_name"]) == ("SINTETIS", "", ".")
+    assert fields["provinsi_ktp_code"] == "JR"
+
+
 def test_repair_review_fields_backfills_existing_candidate(tmp_path: Path) -> None:
     database = CreateNikDatabase(tmp_path / "review_data.db")
     database.migrate()
@@ -748,7 +767,7 @@ def test_candidate_list_filters_nik_creation_date_range(tmp_path: Path) -> None:
     assert [row["pairing_key"] for row in rows] == ["B"]
 
 
-def test_migration_removes_emergency_address_from_existing_reviews(tmp_path: Path) -> None:
+def test_migration_preserves_retired_emergency_address_in_existing_reviews(tmp_path: Path) -> None:
     database = CreateNikDatabase(tmp_path / "review_data.db")
     database.migrate()
     with database.transaction() as connection:
@@ -782,7 +801,7 @@ def test_migration_removes_emergency_address_from_existing_reviews(tmp_path: Pat
         remaining = connection.execute(
             "SELECT COUNT(*) FROM create_nik_field_values WHERE field_name='alamat_darurat'"
         ).fetchone()[0]
-    assert remaining == 0
+    assert remaining == 1
 
 
 def test_invalid_optional_email_requires_review(tmp_path: Path) -> None:

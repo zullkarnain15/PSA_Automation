@@ -138,7 +138,9 @@ class HireStore:
         with self.db.transaction() as connection:
             cursor = connection.execute(
                 """UPDATE create_nik_hires SET owner=?, updated_at=? WHERE id=? AND owner IS NULL
-                   AND checkpoint!='STEP1_DONE' AND conflict_json='[]' AND candidate_id IS NOT NULL""",
+                   AND checkpoint!='STEP1_DONE' AND conflict_json='[]' AND candidate_id IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM create_nik_document_conflicts d
+                       WHERE d.candidate_id=create_nik_hires.candidate_id AND d.resolved_at IS NULL)""",
                 (owner, utc_now(), hire_id),
             )
             return cursor.rowcount == 1

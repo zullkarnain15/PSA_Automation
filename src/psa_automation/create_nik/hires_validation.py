@@ -64,7 +64,8 @@ def prepare_review(hire: dict, detail: dict | None) -> tuple[dict[str, str], lis
     if values.get("tanggal_lahir", "9999") >= hire["start_date"]:
         errors.append("Tanggal lahir harus sebelum Start Date.")
     for prefix in ("provinsi_lahir", "provinsi_ktp"):
-        state = resolve_province_state(values.get(prefix, ""))
+        state = resolve_province_state(values.get(prefix + "_code", "")) if prefix == "provinsi_ktp" else None
+        state = state or resolve_province_state(values.get(prefix, ""))
         values[prefix + "_code"] = state.code if state else ""
         if not state:
             errors.append(f"{prefix}: nama provinsi tidak ada dalam mapping PeopleSoft.")

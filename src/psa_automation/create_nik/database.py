@@ -126,18 +126,12 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         UPDATE create_nik_candidates
             SET pairing_key=candidate_name
             WHERE trim(pairing_key)='';
-        DELETE FROM create_nik_field_values
-            WHERE field_name IN (
-                'anggota_keluarga', 'hubungan_keluarga',
-                'nama_ayah', 'pekerjaan', 'tanggal_terbit', 'tanggal_berlaku'
-            );
         """,
     ),
     (
         3,
         """
-        DELETE FROM create_nik_field_values
-            WHERE field_name='alamat_darurat';
+        SELECT 1; -- Retain historical fields even when no longer displayed.
         """,
     ),
     (
@@ -171,6 +165,34 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (6, """
+        CREATE TABLE create_nik_workspace (
+            candidate_id INTEGER PRIMARY KEY REFERENCES create_nik_candidates(id),
+            hire_id INTEGER UNIQUE REFERENCES create_nik_hires(id),
+            folder_path TEXT, folder_key TEXT UNIQUE,
+            message TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE create_nik_document_conflicts (
+            id INTEGER PRIMARY KEY,
+            candidate_id INTEGER NOT NULL REFERENCES create_nik_candidates(id),
+            fingerprint TEXT NOT NULL, field_name TEXT NOT NULL,
+            old_value TEXT NOT NULL, new_value TEXT NOT NULL, source TEXT NOT NULL,
+            resolved_at TEXT, resolution TEXT,
+            UNIQUE(candidate_id, fingerprint, field_name, new_value)
+        );
+        CREATE TABLE create_nik_processed_documents (
+            candidate_id INTEGER NOT NULL REFERENCES create_nik_candidates(id),
+            fingerprint TEXT NOT NULL, source TEXT NOT NULL, processed_at TEXT NOT NULL,
+            pages_json TEXT NOT NULL DEFAULT '[]',
+            PRIMARY KEY(candidate_id, fingerprint)
+        );
+        INSERT INTO create_nik_workspace(candidate_id, hire_id)
+            SELECT c.id, h.id FROM create_nik_candidates c
+            LEFT JOIN create_nik_hires h ON h.candidate_id=c.id;
+        INSERT OR IGNORE INTO create_nik_processed_documents(candidate_id,fingerprint,source,processed_at)
+            SELECT candidate_id, file_hash_sha256, file_path, processed_at
+            FROM create_nik_files WHERE processing_status='PROCESSED' AND processed_at IS NOT NULL;
+    """),
 )
 
 
@@ -200,6 +222,14 @@ class CreateNikDatabase:
             connection.close()
 
     def migrate(self) -> None:
+        if self.path.exists():
+            with sqlite3.connect(self.path) as source:
+                exists = source.execute("SELECT 1 FROM sqlite_master WHERE name='schema_version'").fetchone()
+                applied = {row[0] for row in source.execute("SELECT version FROM schema_version")} if exists else set()
+                if any(version not in applied for version, _ in MIGRATIONS):
+                    backup = self.path.with_name(self.path.name + datetime.now().strftime('.backup-%Y%m%d-%H%M%S-%f'))
+                    with sqlite3.connect(backup) as target:
+                        source.backup(target)
         with self.transaction() as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"

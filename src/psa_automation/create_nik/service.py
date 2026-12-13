@@ -64,7 +64,7 @@ class CreateNikService:
                     updates[name] = parsed[name]
         name = current.get("nama_lengkap") or updates.get("nama_lengkap", "")
         for key, value in split_person_name(name).items():
-            if not current.get(key) and value:
+            if current.get(key, "") != value:
                 updates[key] = value
         join_date = current.get("joint_date")
         if join_date:
@@ -75,9 +75,9 @@ class CreateNikService:
             updates["employee_class"] = "CTR"
         if current.get("salary_admin_plan") and not current.get("salary_grade"):
             updates["salary_grade"] = current["salary_admin_plan"]
-        province = current.get("provinsi_ktp") or updates.get("provinsi_ktp", "")
+        province = current.get("provinsi_lahir_code") or current.get("provinsi_ktp") or updates.get("provinsi_ktp", "")
         state = resolve_province_state(province)
-        if state and not current.get("provinsi_ktp_code"):
+        if state and current.get("provinsi_ktp_code") != state.code:
             updates["provinsi_ktp_code"] = state.code
         if not updates:
             return False
@@ -374,6 +374,8 @@ class CreateNikService:
         self._derived_field(fields["employee_class"], "CTR", fields["joint_date"], "Default sprint Add Job Contract")
         salary_plan = fields["salary_admin_plan"].final_value
         self._derived_field(fields["salary_grade"], salary_plan, fields["salary_admin_plan"], "Disamakan dengan Salary Admin Plan")
+        self._derived_field(fields["provinsi_ktp_code"], fields["provinsi_lahir_code"].final_value,
+                            fields["provinsi_lahir_code"], "Mengikuti field State Code PeopleSoft")
         failed_files = [page for page in pages if not str(page.get("raw_text") or "").strip()]
         if failed_files:
             notes.append("Ada dokumen/halaman yang tidak menghasilkan teks.")
@@ -483,11 +485,14 @@ class CreateNikService:
         return round((complete / len(required)) * 100, 1)
 
     def save_review(self, candidate_id: int, values: dict[str, str], reviewed_by: str = "LOCAL_USER") -> str:
-        prepared_values = dict(values)
+        existing = self.database.candidate_detail(candidate_id)
+        if not existing:
+            raise ValueError("Kandidat tidak ditemukan.")
+        current = {item["field_name"]: str(item["final_value"] or "") for item in existing["fields"]}
+        prepared_values = current | values
         name_parts = split_person_name(prepared_values.get("nama_lengkap", ""))
         for key, value in name_parts.items():
-            if not prepared_values.get(key):
-                prepared_values[key] = value
+            prepared_values[key] = value
         if prepared_values.get("joint_date"):
             prepared_values["name_effective_date"] = prepared_values["joint_date"]
             prepared_values["personal_effective_date"] = prepared_values["joint_date"]
@@ -499,9 +504,13 @@ class CreateNikService:
         if address_state:
             prepared_values["provinsi_ktp"] = address_state.description
         state = resolve_province_state(prepared_values.get("provinsi_lahir", ""))
-        prepared_values["provinsi_lahir_code"] = state.code if state else ""
+        prepared_values["provinsi_lahir_code"] = state.code if state else (
+            "" if "provinsi_lahir" in values else current.get("provinsi_lahir_code", ""))
         if state:
             prepared_values["provinsi_lahir"] = state.description
+        shared_state = resolve_province_state(prepared_values.get("provinsi_lahir_code", ""))
+        if shared_state:
+            prepared_values["provinsi_ktp_code"] = shared_state.code
         religion = resolve_religion(prepared_values.get("agama", ""))
         prepared_values["agama_code"] = religion.code if religion else ""
         if religion:
@@ -510,7 +519,9 @@ class CreateNikService:
         prepared_values["masa_kontrak_code"] = contract.code if contract else ""
         if contract:
             prepared_values["masa_kontrak"] = contract.description
-        self.database.save_review(candidate_id, prepared_values, reviewed_by)
+        changed = {key: value for key, value in prepared_values.items()
+                   if key in values or current.get(key) != value}
+        self.database.save_review(candidate_id, changed, reviewed_by)
         detail = self.database.candidate_detail(candidate_id)
         if not detail:
             raise ValueError("Kandidat tidak ditemukan.")

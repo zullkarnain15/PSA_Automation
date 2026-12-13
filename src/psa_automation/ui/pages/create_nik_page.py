@@ -175,7 +175,6 @@ class ReviewDetailDialog(ctk.CTkToplevel):
         self.service = service
         self.candidate_id = candidate_id
         self.on_saved = on_saved
-        self.service.repair_review_fields(candidate_id)
         self.detail = service.database.candidate_detail(candidate_id)
         if not self.detail:
             self.destroy()

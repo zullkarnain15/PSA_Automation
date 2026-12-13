@@ -59,6 +59,7 @@ class ImportResult:
     new: int = 0
     existing: int = 0
     conflicts: int = 0
+    new_candidate_ids: list[int] = field(default_factory=list)
 
     def summary(self) -> str:
         return (f"Baru: {self.new} | Sudah ada: {self.existing} | "

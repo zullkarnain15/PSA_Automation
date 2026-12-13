@@ -58,7 +58,7 @@ class MainWindow(ctk.CTk):
         ("DASHBOARD", "DASHBOARD"),
         ("BPJS KESEHATAN", "BPJS KESEHATAN"),
         ("BPJS DATA IDN", "BPJS DATA IDN"),
-        ("CREATE EMPLOYEE ID", "CREATE EMPLOYEE ID"),
+        ("CREATE EMPLOYEE ID", "CREATE NIK"),
         ("UPLOAD DOCUMENT", "UPLOAD DOCUMENT"),
         (IDCRAFT_PAGE_ID, "IDCraft Studio"),
         ("HISTORY", "HISTORY"),
@@ -182,7 +182,7 @@ class MainWindow(ctk.CTk):
         create_page = getattr(self, "pages", {}).get("CREATE EMPLOYEE ID")
         hires = getattr(create_page, "hires_dialog", None)
         if hires and hires.winfo_exists() and hires.busy:
-            hires.session.stop()
+            hires.stop()
             hires.status.configure(text="Menutup aplikasi setelah worker berhenti dan checkpoint tersimpan…")
             self.after(200, self.destroy)
             return
