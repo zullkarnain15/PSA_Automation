@@ -380,6 +380,12 @@ class CreateNikPage(ctk.CTkFrame):
         progress_line.pack(fill='x',padx=16,pady=(2,0))
         self.status = ctk.CTkLabel(progress_line,text='Pilih kandidat • Double-click untuk detail/edit',anchor='w',font=('Segoe UI',11),height=22)
         self.status.pack(side='left',fill='x',expand=True)
+        self.delete_button = secondary_button(
+            progress_line, 'Hapus', self.delete_selected, width=82, height=26,
+            fg_color=COLORS['danger'], hover_color='#8F1D14',
+        )
+        self.delete_button.pack(side='right', padx=(0, 6))
+        self.buttons.append(self.delete_button)
         self.stop_button = secondary_button(progress_line,'Stop aman',self.stop,width=95,height=26)
         self.stop_button.pack(side='right')
         self.progress = ctk.CTkProgressBar(self,height=5,progress_color=COLORS['blue'])
@@ -632,6 +638,30 @@ class CreateNikPage(ctk.CTkFrame):
             self.show_details('\n\n'.join(f"{self.workspace.get(cid)['name']}:\n"+'\n'.join(self.workspace.issues(cid) or ['Siap diproses.']) for cid in self.selected_ids()) or 'Pilih kandidat.')
         except OSError as exc:
             self.show_details(f'Folder/dokumen tidak tersedia: {exc}')
+
+    def delete_selected(self):
+        ids = self.selected_ids()
+        if not ids:
+            self.show_details('Pilih kandidat melalui checklist atau seleksi baris terlebih dahulu.')
+            return
+        if self.busy:
+            self.show_details('Tunggu proses aktif selesai sebelum menghapus kandidat.')
+            return
+        if not messagebox.askyesno(
+            'Hapus kandidat',
+            f'Hapus {len(ids)} kandidat terpilih dari workspace?\n\n'
+            'Riwayat kandidat akan dihapus, tetapi folder dan file sumber tidak dihapus.',
+            parent=self,
+        ):
+            return
+        try:
+            deleted = self.database.reset_candidate_history(ids)
+        except ValueError as exc:
+            messagebox.showerror('Hapus kandidat', str(exc), parent=self)
+            return
+        self.checked_ids.difference_update(ids)
+        self.refresh()
+        messagebox.showinfo('Hapus kandidat', f'{deleted} kandidat berhasil dihapus dari workspace.', parent=self)
 
     def send_to_branch(self):
         ids = self.selected_ids()
