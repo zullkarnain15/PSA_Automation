@@ -642,16 +642,18 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         )
         self.action_bar = actions
         actions.pack_propagate(False)
+        main_actions = ctk.CTkFrame(actions, fg_color="transparent", height=42)
+        main_actions.pack(fill="x", side="top")
         button_font = (FONT_FAMILY, 9, "bold")
-        primary_button(actions, "PROCESS SELECTED", lambda: self.process(False), width=138, height=28, font=button_font).pack(side="left", padx=(6, 2), pady=6)
-        primary_button(actions, "PRINT TO", self.export_selected_pdf, width=90, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        primary_button(main_actions, "PROCESS SELECTED", lambda: self.process(False), width=138, height=28, font=button_font).pack(side="left", padx=(6, 2), pady=6)
+        primary_button(main_actions, "PRINT TO", self.export_selected_pdf, width=90, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         self.view_output_button = secondary_button(
-            actions, "VIEW OUTPUT", self.open_last_output, width=105, height=28,
+            main_actions, "VIEW OUTPUT", self.open_last_output, width=105, height=28,
             font=button_font, state="disabled",
         )
         self.view_output_button.pack(side="left", padx=2, pady=6)
         self.more_actions_button = secondary_button(
-            actions, "MORE >", self.toggle_more_actions, width=82, height=28, font=button_font,
+            main_actions, "MORE >", self.toggle_more_actions, width=82, height=28, font=button_font,
         )
         self.more_actions_button.pack(side="left", padx=2, pady=6)
         self.more_actions = ctk.CTkFrame(actions, fg_color="transparent")
@@ -667,7 +669,7 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             fg_color=COLORS["danger"], font=button_font,
         )
         self.delete_error_button.pack(side="left", padx=2, pady=6)
-        self.cancel_button = secondary_button(actions, "CANCEL", self.cancel, width=75, height=28, fg_color=COLORS["danger"], state="disabled")
+        self.cancel_button = secondary_button(main_actions, "CANCEL", self.cancel, width=75, height=28, fg_color=COLORS["danger"], state="disabled")
         self.cancel_button.configure(font=button_font)
         self.cancel_button.pack(side="right", padx=6, pady=6)
 
@@ -688,9 +690,11 @@ class IdCardGeneratorPage(ctk.CTkFrame):
     def toggle_more_actions(self) -> None:
         if self.more_actions.winfo_manager():
             self.more_actions.pack_forget()
+            self.action_bar.configure(height=42)
             self.more_actions_button.configure(text="MORE >")
         else:
-            self.more_actions.pack(side="left", padx=2)
+            self.more_actions.pack(side="top", fill="x", padx=4)
+            self.action_bar.configure(height=82)
             self.more_actions_button.configure(text="HIDE <")
 
     def open_last_output(self) -> None:
