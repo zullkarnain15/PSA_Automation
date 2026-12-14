@@ -61,7 +61,20 @@ def build_branch_email(rows):
 
 
 def open_outlook_draft(subject, body):
-    """Open a new mail draft through the user's default Outlook/mail handler."""
+    """Open a new Outlook draft, falling back to the default mail handler."""
+    if os.name == 'nt':
+        try:
+            import win32com.client  # Optional dependency provided by some Outlook installs.
+
+            outlook = win32com.client.Dispatch('Outlook.Application')
+            draft = outlook.CreateItem(0)
+            draft.Subject = subject
+            draft.Body = body
+            draft.Display(False)
+            return
+        except Exception:
+            # Keep the feature usable when pywin32 or the Outlook COM server is unavailable.
+            pass
     mailto = f'mailto:?subject={quote(subject)}&body={quote(body)}'
     if os.name == 'nt':
         os.startfile(mailto)
