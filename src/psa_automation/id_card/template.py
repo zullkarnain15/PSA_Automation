@@ -8,7 +8,11 @@ from typing import Callable, Iterable
 
 import pymupdf as fitz
 
-from psa_automation.id_card.models import PhotoRecord
+from psa_automation.id_card.models import (
+    ID_PHOTO_HEIGHT_MM,
+    ID_PHOTO_WIDTH_MM,
+    PhotoRecord,
+)
 
 
 DEFAULT_ID_CARD_TEMPLATE = Path(r"D:\PSA_DATA\TMPL_ID_CARD_PSA.pdf")
@@ -17,7 +21,17 @@ DEFAULT_ID_CARD_TEMPLATE = Path(r"D:\PSA_DATA\TMPL_ID_CARD_PSA.pdf")
 # itself is kept at the template's native size: 154.20 x 243.78 points.
 PAGE_WIDTH_PT = 154.2047119140625
 PAGE_HEIGHT_PT = 243.77952575683594
-PHOTO_RECT = fitz.Rect(41.8799629, 65.914199, 112.3247528, 165.9784546)
+_PT_PER_MM = 72.0 / 25.4
+_PHOTO_CENTER_X_PT = (41.8799629 + 112.3247528) / 2
+_PHOTO_TOP_PT = 65.914199
+_PHOTO_WIDTH_PT = ID_PHOTO_WIDTH_MM * _PT_PER_MM
+_PHOTO_HEIGHT_PT = ID_PHOTO_HEIGHT_MM * _PT_PER_MM
+PHOTO_RECT = fitz.Rect(
+    _PHOTO_CENTER_X_PT - _PHOTO_WIDTH_PT / 2,
+    _PHOTO_TOP_PT,
+    _PHOTO_CENTER_X_PT + _PHOTO_WIDTH_PT / 2,
+    _PHOTO_TOP_PT + _PHOTO_HEIGHT_PT,
+)
 NAME_RECT = fitz.Rect(8.0, 174.0, 146.0, 196.0)
 NIK_RECT = fitz.Rect(20.0, 190.0, 134.0, 210.0)
 ProgressCallback = Callable[[int, str], None]
