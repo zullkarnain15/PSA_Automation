@@ -278,6 +278,7 @@ class TemplateOutputTab(ctk.CTkFrame):
         self.templates: list[TemplateRecord] = []
         self.template_map: dict[str, TemplateRecord] = {}
         self.last_batch_id: int | None = None
+        self.last_output_path: Path | None = None
         self._build()
         self.refresh()
         self.after(120, self._poll)
@@ -414,6 +415,7 @@ class TemplateOutputTab(ctk.CTkFrame):
 
     def _work(self, records: list[Any], template: TemplateRecord, master: dict[str, dict[str, Any]], output: Path, production_type: str, progress: Callable[[int, str], None], cancel: Any) -> int:
         folder_name = template.name.replace("/", "_").replace("\\", "_").replace(":", "_")
+        self.last_output_path = output / folder_name
         companies = {
             str(self._data_for(record, master.get(str(record.emplid), {})).get("company") or "")
             for record in records

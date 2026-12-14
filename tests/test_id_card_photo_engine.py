@@ -126,6 +126,20 @@ def test_scanner_reports_duplicates_bad_names_and_corrupt_images(tmp_path: Path)
     assert "Foto rusak" in by_name["0003_Dedi_MDN.jpg"].notes
 
 
+def test_repository_deletes_selected_error_records_without_touching_source(tmp_path: Path) -> None:
+    service, _runtime = make_service(tmp_path)
+    source = tmp_path / "photos"
+    source.mkdir()
+    bad = source / "bad-name.jpg"
+    bad.write_bytes(b"not an image")
+
+    record_id = service.scan(source).record_ids[0]
+
+    assert service.repository.delete_records([record_id]) == 1
+    assert not service.repository.list_records(source)
+    assert bad.is_file()
+
+
 def test_processing_reuses_alpha_for_background_and_manual_adjustment(tmp_path: Path) -> None:
     service, runtime = make_service(tmp_path)
     source = tmp_path / "photos"

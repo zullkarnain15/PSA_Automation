@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +106,18 @@ class IdCardPhotoRepository:
         if row is None:
             raise KeyError(f"Photo record not found: {record_id}")
         return PhotoRecord.from_row(dict(row))
+
+    def delete_records(self, record_ids: Iterable[int]) -> int:
+        ids = tuple(dict.fromkeys(int(record_id) for record_id in record_ids))
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        with self.database.transaction() as connection:
+            cursor = connection.execute(
+                f"DELETE FROM id_card_photos WHERE id IN ({placeholders})",
+                ids,
+            )
+        return int(cursor.rowcount)
 
     def update_result(
         self,

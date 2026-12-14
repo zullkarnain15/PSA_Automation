@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import queue
+import os
 import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
@@ -643,14 +644,29 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         actions.pack_propagate(False)
         button_font = (FONT_FAMILY, 9, "bold")
         primary_button(actions, "PROCESS SELECTED", lambda: self.process(False), width=138, height=28, font=button_font).pack(side="left", padx=(6, 2), pady=6)
-        secondary_button(actions, "PROCESS ALL", lambda: self.process(True), width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "MANUAL EDIT", self.manual_edit, width=100, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "REPLACE PHOTO", self.replace_photo, width=110, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "REAPPLY AUTO CROP", self.reapply_auto_crop, width=135, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "RETRY", self.retry, width=70, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        primary_button(actions, "EXPORT PDF", self.export_selected_pdf, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "EXPORT ALL PDF", self.export_all_pdf, width=115, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(actions, "PRINT LABEL", self.template_output_tab.open_label_print, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        primary_button(actions, "PRINT TO", self.export_selected_pdf, width=90, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        self.view_output_button = secondary_button(
+            actions, "VIEW OUTPUT", self.open_last_output, width=105, height=28,
+            font=button_font, state="disabled",
+        )
+        self.view_output_button.pack(side="left", padx=2, pady=6)
+        self.more_actions_button = secondary_button(
+            actions, "MORE >", self.toggle_more_actions, width=82, height=28, font=button_font,
+        )
+        self.more_actions_button.pack(side="left", padx=2, pady=6)
+        self.more_actions = ctk.CTkFrame(actions, fg_color="transparent")
+        secondary_button(self.more_actions, "PROCESS ALL", lambda: self.process(True), width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "MANUAL EDIT", self.manual_edit, width=100, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "REPLACE PHOTO", self.replace_photo, width=110, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "REAPPLY AUTO CROP", self.reapply_auto_crop, width=135, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "RETRY", self.retry, width=70, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "PRINT ALL", self.export_all_pdf, width=100, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        secondary_button(self.more_actions, "PRINT LABEL", self.template_output_tab.open_label_print, width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        self.delete_error_button = secondary_button(
+            self.more_actions, "DELETE ERROR", self.delete_selected_errors, width=110, height=28,
+            fg_color=COLORS["danger"], font=button_font,
+        )
+        self.delete_error_button.pack(side="left", padx=2, pady=6)
         self.cancel_button = secondary_button(actions, "CANCEL", self.cancel, width=75, height=28, fg_color=COLORS["danger"], state="disabled")
         self.cancel_button.configure(font=button_font)
         self.cancel_button.pack(side="right", padx=6, pady=6)
@@ -664,6 +680,47 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             self.progress_text.set(message)
         if message.startswith("Export selesai") and hasattr(self, "production_history_tab"):
             self.production_history_tab.refresh()
+            output_tab = getattr(self, "template_output_tab", None)
+            output = getattr(output_tab, "last_output_path", None)
+            if hasattr(self, "view_output_button") and output and output.is_dir():
+                self.view_output_button.configure(state="normal")
+
+    def toggle_more_actions(self) -> None:
+        if self.more_actions.winfo_manager():
+            self.more_actions.pack_forget()
+            self.more_actions_button.configure(text="MORE >")
+        else:
+            self.more_actions.pack(side="left", padx=2)
+            self.more_actions_button.configure(text="HIDE <")
+
+    def open_last_output(self) -> None:
+        output = getattr(self.template_output_tab, "last_output_path", None)
+        if not output or not output.is_dir():
+            messagebox.showinfo("Output", "Belum ada folder output hasil export.", parent=self)
+            return
+        if hasattr(os, "startfile"):
+            os.startfile(output)  # type: ignore[attr-defined]
+        else:
+            messagebox.showinfo("Output", str(output), parent=self)
+
+    def delete_selected_errors(self) -> None:
+        errors = [
+            record for record in self.records
+            if record.id in self.selected_ids and record.status is PhotoStatus.ERROR
+        ]
+        if not errors:
+            messagebox.showinfo("Delete Error", "Centang minimal satu record ERROR terlebih dahulu.", parent=self)
+            return
+        if not messagebox.askyesno(
+            "Delete Error",
+            f"Hapus {len(errors)} record ERROR dari histori foto? File sumber tidak dihapus.",
+            parent=self,
+        ):
+            return
+        deleted = self.service.repository.delete_records(record.id for record in errors)
+        self.selected_ids.difference_update(record.id for record in errors)
+        self._load_records()
+        self.progress_text.set(f"{deleted} record ERROR dihapus")
 
     def export_selected_pdf(self) -> None:
         """Export checked rows or the active table row from Photo Processing."""
@@ -974,6 +1031,12 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         return next((record for record in self.records if record.id == record_id), None)
 
     def _show_preview(self) -> None:
+        if hasattr(self, "delete_error_button"):
+            has_error = any(
+                record.id in self.selected_ids and record.status is PhotoStatus.ERROR
+                for record in self.records
+            )
+            self.delete_error_button.configure(state="normal" if has_error else "disabled")
         record = self._active_record()
         if not record:
             self._preview_images.clear()
