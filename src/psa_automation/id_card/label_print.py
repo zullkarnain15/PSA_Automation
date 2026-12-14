@@ -221,22 +221,12 @@ class LabelPrintService:
             size = max(float(minimum), round(size - 0.25, 2))
         return size
 
-    @classmethod
-    def _pack_names(cls, names: list[str], preset: LabelPreset) -> list[tuple[str, ...]]:
-        body_width = preset.label_width_mm - 4
-        body_height = preset.label_height_mm - 19
-        chunks: list[tuple[str, ...]] = []
-        current: list[str] = []
-        for name in names:
-            candidate = ", ".join([*current, name])
-            if current and not cls._fits(candidate, mm_to_pt(body_width), mm_to_pt(body_height), 8.5, False):
-                chunks.append(tuple(current))
-                current = [name]
-            else:
-                current.append(name)
-        if current:
-            chunks.append(tuple(current))
-        return chunks
+    @staticmethod
+    def _pack_names(names: list[str], _preset: LabelPreset) -> list[tuple[str, ...]]:
+        """Keep one compact summary label per branch."""
+        if len(names) <= 3:
+            return [tuple(names)] if names else []
+        return [tuple([*names[:3], "dst."])]
 
     def build_layout(
         self,

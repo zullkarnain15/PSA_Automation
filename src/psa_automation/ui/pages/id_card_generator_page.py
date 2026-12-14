@@ -14,6 +14,7 @@ from psa_automation.database import Database
 from psa_automation.id_card import (
     ID_PHOTO_HEIGHT_MM,
     ID_PHOTO_HEIGHT_PX,
+    ID_PHOTO_DPI,
     ID_PHOTO_WIDTH_MM,
     ID_PHOTO_WIDTH_PX,
     IdCardPhotoService,
@@ -565,7 +566,8 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         ])
         self.table.tree.configure(selectmode="extended")
         self.table.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-        self.table.tree.bind("<Button-1>", self._table_click)
+        self.table.tree.bind("<Button-1>", self._table_click, add="+")
+        self.table.tree.bind("<ButtonRelease-1>", self._table_release, add="+")
         self.table.tree.bind("<<TreeviewSelect>>", lambda _event: self._show_preview())
         self.table.tree.bind("<Double-1>", lambda _event: self.manual_edit())
 
@@ -582,6 +584,11 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         self.processed_preview = ctk.CTkLabel(preview, text="Belum diproses", fg_color=COLORS["surface_alt"])
         self.original_preview.grid(row=1, column=0, sticky="nsew", padx=(4, 2), pady=(0, 4))
         self.processed_preview.grid(row=1, column=1, sticky="nsew", padx=(2, 4), pady=(0, 4))
+        self.save_photo_button = secondary_button(
+            preview, "SAVE FOTO", self.save_processed_photo, width=110, height=28,
+            state="disabled",
+        )
+        self.save_photo_button.grid(row=2, column=1, sticky="e", padx=(2, 4), pady=(0, 4))
 
         config = ctk.CTkFrame(content, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
         self.width_mm_var = ctk.StringVar(value=f"{ID_PHOTO_WIDTH_MM:g}")
@@ -648,6 +655,8 @@ class IdCardGeneratorPage(ctk.CTkFrame):
     def _set_photo_export_status(self, message: str) -> None:
         if hasattr(self, "progress_text"):
             self.progress_text.set(message)
+        if message.startswith("Export selesai") and hasattr(self, "production_history_tab"):
+            self.production_history_tab.refresh()
 
     def export_selected_pdf(self) -> None:
         """Export checked rows or the active table row from Photo Processing."""
@@ -905,14 +914,35 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             self.table.tree.see(restored[0])
         self._show_preview()
 
-    def _table_click(self, event: Any) -> None:
-        if self.table.tree.identify_region(event.x, event.y) == "cell" and self.table.tree.identify_column(event.x) == "#1":
-            item = self.table.tree.identify_row(event.y)
-            if item:
-                record_id = int(item)
-                if record_id in self.selected_ids: self.selected_ids.remove(record_id)
-                else: self.selected_ids.add(record_id)
-                self._refresh_table()
+    def _table_click(self, event: Any) -> str | None:
+        tree = self.table.tree
+        if tree.identify_region(event.x, event.y) != "cell":
+            return None
+        item = tree.identify_row(event.y)
+        if not item:
+            return None
+        if tree.identify_column(event.x) != "#1":
+            return None
+
+        # Keep the clicked row as the active preview row while rebuilding the
+        # table. Without this, checkbox clicks clear Treeview selection before
+        # _refresh_table() can restore it, so the review panel goes blank.
+        tree.selection_set(item)
+        record_id = int(item)
+        if record_id in self.selected_ids:
+            self.selected_ids.remove(record_id)
+        else:
+            self.selected_ids.add(record_id)
+        self._refresh_table()
+        return "break"
+
+    def _table_release(self, event: Any) -> None:
+        tree = self.table.tree
+        if tree.identify_region(event.x, event.y) == "cell" and tree.identify_row(event.y):
+            # Treeview's native selection binding runs after ButtonPress. Run
+            # once the event queue is idle so clicking an already-selected row
+            # also refreshes the review preview.
+            self.after_idle(self._show_preview)
 
     def select_all(self) -> None:
         visible = {record.id for record in self._filtered_records()}
@@ -942,10 +972,14 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             self._preview_images.clear()
             self.original_preview.configure(text="Pilih foto", image=None)
             self.processed_preview.configure(text="Belum diproses", image=None)
+            self.save_photo_button.configure(state="disabled")
             return
         self._preview_images.clear()
         self._set_preview(self.original_preview, record.source_path, "Foto tidak tersedia")
         self._set_preview(self.processed_preview, record.processed_path, "Belum diproses")
+        self.save_photo_button.configure(
+            state="normal" if record.processed_path and Path(record.processed_path).is_file() else "disabled"
+        )
 
     def _set_preview(self, label: Any, path: Path | None, fallback: str) -> None:
         try:
@@ -958,6 +992,44 @@ class IdCardGeneratorPage(ctk.CTkFrame):
             label.configure(text="", image=ctk_image)
         except OSError:
             label.configure(text=fallback, image=None)
+
+    def save_processed_photo(self) -> None:
+        record = self._active_record()
+        if not record or not record.processed_path:
+            messagebox.showinfo("Save Foto", "Pilih foto yang sudah diproses terlebih dahulu.", parent=self)
+            return
+        source = Path(record.processed_path)
+        if not source.is_file():
+            messagebox.showinfo("Save Foto", "File foto hasil proses tidak ditemukan.", parent=self)
+            return
+        selected = filedialog.asksaveasfilename(
+            parent=self,
+            title="Simpan Foto Hasil Proses",
+            defaultextension=".png",
+            filetypes=[("PNG", "*.png")],
+            initialfile=source.name,
+        )
+        if not selected:
+            return
+        target = Path(selected)
+        if target.suffix.lower() != ".png":
+            target = target.with_suffix(".png")
+        if target.exists() and not messagebox.askyesno(
+            "Timpa Foto", f"File sudah ada:\n{target.name}\n\nTimpa file ini?", parent=self
+        ):
+            return
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with Image.open(source) as image:
+                image.save(
+                    target,
+                    format="PNG",
+                    optimize=True,
+                    dpi=image.info.get("dpi", (ID_PHOTO_DPI, ID_PHOTO_DPI)),
+                )
+            messagebox.showinfo("Save Foto", f"Foto hasil proses tersimpan di:\n{target}", parent=self)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Save Foto", str(exc), parent=self)
 
     def manual_edit(self) -> None:
         record = self._active_record()

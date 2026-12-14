@@ -1,8 +1,11 @@
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from openpyxl import load_workbook
 
 from psa_automation.id_card.production_history import ProductionHistoryRepository
+from psa_automation.ui.pages.id_card_production_history import ProductionHistoryTab
 
 
 def test_production_history_persists_batch_details_and_duplicate_identity(database, tmp_path: Path) -> None:
@@ -67,3 +70,30 @@ def test_production_history_recovers_processing_and_exports_filtered_excel(datab
     export = repository.export_excel(tmp_path / "history.xlsx", {"template": "Test"})
     workbook = load_workbook(export, read_only=True)
     assert workbook.sheetnames == ["Production Summary", "Batch History", "Employee Detail", "Failed Records"]
+
+
+def test_production_history_date_filters_validate_picker_values() -> None:
+    def variable(value: str) -> SimpleNamespace:
+        return SimpleNamespace(get=lambda: value)
+
+    page = SimpleNamespace(
+        filter_vars={
+            "search": variable(""),
+            "date_from": variable("2026-12-01"),
+            "date_to": variable("2026-12-14"),
+            "company": variable(""),
+            "branch": variable(""),
+            "template": variable(""),
+        },
+        type_var=variable(""),
+        status_var=variable(""),
+    )
+
+    filters = ProductionHistoryTab._filters(page)
+
+    assert filters["date_from"] == "2026-12-01"
+    assert filters["date_to"] == "2026-12-14"
+
+    page.filter_vars["date_from"] = variable("2026-12-15")
+    with pytest.raises(ValueError, match="Tanggal Mulai"):
+        ProductionHistoryTab._filters(page)

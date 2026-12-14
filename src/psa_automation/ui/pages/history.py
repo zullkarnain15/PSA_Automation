@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import date
 from pathlib import Path
 from tkinter import messagebox
@@ -54,6 +55,7 @@ class HistoryPage(ctk.CTkFrame):
         super().__init__(parent, fg_color=COLORS["background"])
         self.database, self.settings_service = database, settings_service
         self.task_runner = TaskRunner()
+        self.last_export_path: Path | None = None
         PageHeader(self, "HISTORY", "Filter, detail audit, attempt history, dan export hasil").pack(fill="x", padx=SPACING["lg"], pady=(SPACING["lg"], 8))
         filters = ctk.CTkFrame(self, fg_color="transparent")
         filters.pack(fill="x", padx=SPACING["lg"], pady=(0, 8))
@@ -110,6 +112,10 @@ class HistoryPage(ctk.CTkFrame):
             filters, "EXPORT EXCEL", self.export, width=120,
         )
         self.export_button.pack(side="right", padx=3)
+        self.open_output_button = secondary_button(
+            filters, "LIHAT OUTPUT", self.open_output, width=105, state="disabled",
+        )
+        self.open_output_button.pack(side="right", padx=3)
         self.summary = ctk.CTkLabel(filters, text="0 operasi", text_color=COLORS["muted"], font=(FONT_FAMILY, 10))
         self.summary.pack(side="right", padx=12)
         self.table = DataTable(self, [("id", "ID", 70), ("file", "SOURCE FILE", 170), ("row", "ROW / PART", 75), ("nik", "NIK", 135), ("name", "NAMA", 160), ("module", "MODULE", 145), ("status", "STATUS", 125), ("attempt", "ATTEMPT", 65), ("started", "STARTED", 150), ("finished", "FINISHED", 150), ("code", "ERROR CODE", 150), ("message", "ERROR MESSAGE", 220), ("screenshot", "SCREENSHOT", 210)])
@@ -211,12 +217,23 @@ class HistoryPage(ctk.CTkFrame):
 
         self.task_runner.start(work)
 
+    def open_output(self) -> None:
+        if not self.last_export_path or not self.last_export_path.is_file():
+            messagebox.showinfo("Output", "Belum ada file export yang tersedia.", parent=self)
+            return
+        if hasattr(os, "startfile"):
+            os.startfile(self.last_export_path)  # type: ignore[attr-defined]
+        else:
+            messagebox.showinfo("Output", str(self.last_export_path), parent=self)
+
     def poll_events(self) -> None:
         while not self.task_runner.events.empty():
             event: TaskEvent = self.task_runner.events.get_nowait()
             if event.kind == "success":
                 path, count = event.payload
+                self.last_export_path = Path(path)
                 self.export_button.configure(state="normal", text="EXPORT EXCEL")
+                self.open_output_button.configure(state="normal")
                 self.refresh()
                 messagebox.showinfo(
                     "Export selesai", f"{count} data tersimpan:\n{path}", parent=self,

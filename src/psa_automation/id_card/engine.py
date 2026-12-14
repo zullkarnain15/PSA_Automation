@@ -116,9 +116,10 @@ class PhotoRenderer:
         subject_height = max(1, bbox[3] - bbox[1])
         if manual_crop:
             # The interactive selection remains 3:4, while the print canvas is
-            # 25.4:35.2. Cover the exact print canvas and trim the small ratio
-            # difference symmetrically instead of leaving empty edge bands.
-            scale = max(
+            # 25.4:35.2. Fit the complete selected area inside the print canvas;
+            # the background canvas fills the small ratio difference instead of
+            # applying a second, invisible crop to the user's selection.
+            scale = min(
                 config.output_width / max(1, source.width),
                 config.output_height / max(1, source.height),
             ) * adjustment.zoom

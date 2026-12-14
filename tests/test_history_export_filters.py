@@ -111,6 +111,8 @@ def test_history_ui_uses_two_existing_calendar_pickers_and_background_export() -
     assert "CalendarPickerDialog(" in source
     assert "self.task_runner = TaskRunner()" in source
     assert "limit=None" in source
+    assert "self.open_output_button" in source
+    assert "def open_output(self)" in source
     export_body = source.split("    def export(self) -> None:", 1)[1].split(
         "    def poll_events", 1,
     )[0]

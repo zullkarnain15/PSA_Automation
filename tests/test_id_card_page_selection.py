@@ -1,4 +1,7 @@
+from pathlib import Path
 from types import SimpleNamespace
+
+from PIL import Image
 
 from psa_automation.ui.pages.id_card_generator_page import IdCardGeneratorPage
 
@@ -90,3 +93,86 @@ def test_refresh_table_restores_selection_and_refreshes_preview() -> None:
     assert tree.focused == "2"
     assert tree.seen == "2"
     assert preview_calls == [True]
+
+
+class _CheckboxClickTree:
+    def __init__(self) -> None:
+        self.selected = set()
+
+    def identify_region(self, _x, _y):
+        return "cell"
+
+    def identify_column(self, _x):
+        return "#1"
+
+    def identify_row(self, _y):
+        return "2"
+
+    def selection(self):
+        return tuple(self.selected)
+
+    def selection_set(self, item):
+        self.selected = {item}
+
+
+def test_checkbox_click_keeps_clicked_photo_active_for_review() -> None:
+    tree = _CheckboxClickTree()
+    refresh_selection = []
+    page = SimpleNamespace(
+        selected_ids=set(),
+        table=SimpleNamespace(tree=tree),
+        _refresh_table=lambda: refresh_selection.append(tree.selection()),
+    )
+
+    IdCardGeneratorPage._table_click(page, SimpleNamespace(x=10, y=10))
+
+    assert page.selected_ids == {2}
+    assert refresh_selection == [("2",)]
+
+
+def test_clicking_active_photo_again_refreshes_review_preview() -> None:
+    tree = _CheckboxClickTree()
+    preview_calls = []
+    page = SimpleNamespace(
+        table=SimpleNamespace(tree=tree),
+        after_idle=lambda callback: callback(),
+        _show_preview=lambda: preview_calls.append(True),
+    )
+
+    IdCardGeneratorPage._table_release(page, SimpleNamespace(x=20, y=20))
+
+    assert preview_calls == [True]
+
+
+def test_export_completion_refreshes_production_history() -> None:
+    progress_messages = []
+    refresh_calls = []
+    page = SimpleNamespace(
+        progress_text=SimpleNamespace(set=progress_messages.append),
+        production_history_tab=SimpleNamespace(refresh=lambda: refresh_calls.append(True)),
+    )
+
+    IdCardGeneratorPage._set_photo_export_status(page, "Export selesai: 2 PDF")
+
+    assert progress_messages == ["Export selesai: 2 PDF"]
+    assert refresh_calls == [True]
+
+
+def test_save_processed_photo_writes_png(monkeypatch, tmp_path: Path) -> None:
+    import psa_automation.ui.pages.id_card_generator_page as page_module
+
+    source = tmp_path / "processed.png"
+    target = tmp_path / "saved.png"
+    Image.new("RGBA", (254, 352), (100, 134, 191, 255)).save(source)
+    page = SimpleNamespace(
+        _active_record=lambda: SimpleNamespace(processed_path=source),
+    )
+    monkeypatch.setattr(page_module.filedialog, "asksaveasfilename", lambda **_kwargs: str(target))
+    monkeypatch.setattr(page_module.messagebox, "showinfo", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(page_module.messagebox, "showerror", lambda *_args, **_kwargs: None)
+
+    IdCardGeneratorPage.save_processed_photo(page)
+
+    with Image.open(target) as image:
+        assert image.size == (254, 352)
+        assert image.mode == "RGBA"

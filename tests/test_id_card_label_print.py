@@ -46,7 +46,7 @@ def test_label_layout_supports_multilabel_both_presets_and_exact_page_size(datab
         )
     for preset_name, preset in LABEL_PRESETS.items():
         layout = service.build_layout(batch["id"], preset_name=preset_name, selected_branches={"CABANG DENGAN NAMA PANJANG"})
-        assert layout.label_count > 1
+        assert layout.label_count == 1
         assert layout.selected_employee_count == 50
         output = service.export_pdf(batch["id"], layout, tmp_path / f"{preset_name}.pdf")
         with fitz.open(output) as document:
@@ -55,7 +55,27 @@ def test_label_layout_supports_multilabel_both_presets_and_exact_page_size(datab
             text = "\n".join(page.get_text() for page in document)
             assert "CABANG DENGAN NAMA PANJANG" in text
             assert "Employee" in text or "EMPLOYEE" in text
+            assert "dst." in text
     assert len(service.history.label_exports(batch["id"])) == 2
+
+
+def test_label_summarizes_more_than_three_names_per_branch(database, tmp_path: Path) -> None:
+    service = LabelPrintService(database, tmp_path / "workspace")
+    batch = _batch_with_details(service.history, total=5)
+    for index in range(5):
+        service.history.add_detail(
+            batch["id"],
+            nik=str(index + 1),
+            employee_name=f"Employee {index + 1}",
+            data={"branch": "CABANG A"},
+            status="SUCCESS",
+        )
+
+    layout = service.build_layout(batch["id"], preset_name="Tom & Jerry 103")
+
+    assert layout.selected_employee_count == 5
+    assert layout.label_count == 1
+    assert layout.placements[0].names == ("Employee", "Employee", "Employee", "dst.")
 
 
 def test_label_missing_branch_is_reviewed_and_not_printed(database, tmp_path: Path) -> None:

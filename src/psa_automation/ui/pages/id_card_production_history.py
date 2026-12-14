@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
+from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
@@ -10,6 +11,7 @@ import customtkinter as ctk
 
 from psa_automation.database import Database
 from psa_automation.id_card.production_history import ProductionHistoryRepository
+from ..calendar_picker import CalendarPickerDialog
 from .id_card_label_print import LabelPrintDialog
 
 from ..theme import COLORS, FONT_FAMILY, RADIUS, SPACING
@@ -30,6 +32,7 @@ class ProductionHistoryTab(ctk.CTkFrame):
         }
         self.type_var = ctk.StringVar(value="")
         self.status_var = ctk.StringVar(value="")
+        self.calendar_dialog: CalendarPickerDialog | None = None
         self.summary_vars = {key: ctk.StringVar(value="0") for key in ("generated", "batches", "reprint", "failed", "this_month")}
         self._build()
         self.refresh()
@@ -59,7 +62,20 @@ class ProductionHistoryTab(ctk.CTkFrame):
             row = index // 3
             filters.grid_columnconfigure(column * 2 + 1, weight=1)
             ctk.CTkLabel(filters, text=label, text_color=COLORS["muted"], font=(FONT_FAMILY, 8, "bold")).grid(row=row, column=column * 2, padx=(8, 4), pady=5, sticky="w")
-            ctk.CTkEntry(filters, textvariable=self.filter_vars[key], placeholder_text=placeholder, height=26).grid(row=row, column=column * 2 + 1, padx=(0, 8), pady=5, sticky="ew")
+            if key in {"date_from", "date_to"}:
+                date_field = ctk.CTkFrame(filters, fg_color="transparent")
+                date_field.grid(row=row, column=column * 2 + 1, padx=(0, 8), pady=5, sticky="ew")
+                date_field.grid_columnconfigure(0, weight=1)
+                ctk.CTkEntry(
+                    date_field, textvariable=self.filter_vars[key], placeholder_text=placeholder,
+                    height=26, state="readonly",
+                ).grid(row=0, column=0, sticky="ew")
+                secondary_button(
+                    date_field, "PILIH", lambda field_key=key: self.open_calendar(field_key),
+                    width=54, height=26,
+                ).grid(row=0, column=1, padx=(4, 0))
+            else:
+                ctk.CTkEntry(filters, textvariable=self.filter_vars[key], placeholder_text=placeholder, height=26).grid(row=row, column=column * 2 + 1, padx=(0, 8), pady=5, sticky="ew")
         ctk.CTkLabel(filters, text="TYPE", text_color=COLORS["muted"], font=(FONT_FAMILY, 8, "bold")).grid(row=2, column=0, padx=(8, 4), pady=5, sticky="w")
         ctk.CTkOptionMenu(filters, variable=self.type_var, values=["", "BATCH", "MANUAL", "REPRINT"], height=26).grid(row=2, column=1, padx=(0, 8), pady=5, sticky="ew")
         ctk.CTkLabel(filters, text="STATUS", text_color=COLORS["muted"], font=(FONT_FAMILY, 8, "bold")).grid(row=2, column=2, padx=(8, 4), pady=5, sticky="w")
@@ -93,6 +109,7 @@ class ProductionHistoryTab(ctk.CTkFrame):
         actions.pack(fill="x", pady=(0, 5))
         secondary_button(actions, "VIEW DETAIL", self.view_batch_detail, width=105, height=28).pack(side="left")
         secondary_button(actions, "OPEN OUTPUT", self.open_output, width=105, height=28).pack(side="left", padx=5)
+        secondary_button(actions, "REFRESH", self.refresh, width=90, height=28).pack(side="left", padx=5)
         secondary_button(actions, "PRINT LABEL", self.print_label, width=105, height=28).pack(side="left", padx=5)
         secondary_button(actions, "RETRY FAILED", self.retry_failed, width=105, height=28).pack(side="left", padx=5)
         secondary_button(actions, "EXPORT EXCEL", self.export_excel, width=110, height=28).pack(side="left")
@@ -117,9 +134,27 @@ class ProductionHistoryTab(ctk.CTkFrame):
 
     def _filters(self) -> dict[str, str]:
         values = {key: variable.get().strip() for key, variable in self.filter_vars.items()}
+        try:
+            date_from = date.fromisoformat(values["date_from"]) if values["date_from"] else None
+            date_to = date.fromisoformat(values["date_to"]) if values["date_to"] else None
+        except ValueError as exc:
+            raise ValueError("Tanggal harus dipilih dari kalender dengan format YYYY-MM-DD.") from exc
+        if date_from and date_to and date_from > date_to:
+            raise ValueError("Tanggal Mulai tidak boleh lebih besar dari Tanggal Akhir.")
         values["production_type"] = self.type_var.get().strip()
         values["status"] = self.status_var.get().strip()
         return values
+
+    def open_calendar(self, field_key: str) -> None:
+        if self.calendar_dialog and self.calendar_dialog.winfo_exists():
+            self.calendar_dialog.lift()
+            self.calendar_dialog.focus_force()
+            return
+        self.calendar_dialog = CalendarPickerDialog(
+            self,
+            self.filter_vars[field_key].get(),
+            lambda value, key=field_key: self.filter_vars[key].set(value),
+        )
 
     def reset_filters(self) -> None:
         for variable in self.filter_vars.values():
@@ -129,7 +164,11 @@ class ProductionHistoryTab(ctk.CTkFrame):
         self.refresh()
 
     def refresh(self) -> None:
-        filters = self._filters()
+        try:
+            filters = self._filters()
+        except ValueError as exc:
+            messagebox.showerror("Filter tanggal", str(exc), parent=self)
+            return
         stats = self.repository.summary(filters)
         for key, variable in self.summary_vars.items():
             variable.set(f"{stats[key]:,}")
@@ -253,7 +292,10 @@ class ProductionHistoryTab(ctk.CTkFrame):
         if not selected:
             return
         try:
-            self.repository.export_excel(Path(selected), self._filters())
+            filters = self._filters()
+            self.repository.export_excel(Path(selected), filters)
             messagebox.showinfo("Export Excel", "Production History berhasil diekspor.", parent=self)
+        except ValueError as exc:
+            messagebox.showerror("Filter tanggal", str(exc), parent=self)
         except Exception as exc:
             messagebox.showerror("Export Excel", str(exc), parent=self)

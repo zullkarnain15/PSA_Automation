@@ -243,8 +243,33 @@ def test_manual_crop_uses_selected_source_area_directly() -> None:
     )
 
     assert rendered.size == ID_PHOTO_PIXEL_SIZE
-    assert rendered.getchannel("A").getbbox() == (0, 0, *ID_PHOTO_PIXEL_SIZE)
+    alpha_box = rendered.getchannel("A").getbbox()
+    assert alpha_box is not None
+    assert alpha_box[0] == 0 and alpha_box[2] == ID_PHOTO_PIXEL_SIZE[0]
+    assert alpha_box[1] < 10 and alpha_box[3] > ID_PHOTO_PIXEL_SIZE[1] - 10
     assert status is PhotoStatus.READY
+
+
+def test_manual_crop_does_not_trim_edges_of_selected_area() -> None:
+    source = Image.new("RGB", (1000, 1000), "#102030")
+    ImageDraw.Draw(source).rectangle((855, 200, 870, 800), fill="#F0F0F0")
+    alpha = Image.new("L", source.size, 255)
+    adjustment = PhotoAdjustment(
+        crop_box=(.125, 0, .875, 1),
+        manual_override=True,
+    )
+
+    rendered, _status, _notes = PhotoRenderer().render(
+        source,
+        alpha,
+        PhotoProcessingConfig(background="TRANSPARENT"),
+        adjustment,
+    )
+
+    # The bright stripe is inside the selected 3:4 area. It must remain visible
+    # after rendering instead of being removed by a second cover-crop to 254:352.
+    red, green, blue, _alpha = rendered.getpixel((250, 176))
+    assert red > 200 and green > 200 and blue > 200
 
 
 def test_manual_crop_preview_and_save_do_not_repeat_ai_inference(tmp_path: Path) -> None:
