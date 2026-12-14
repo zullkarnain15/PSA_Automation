@@ -299,11 +299,10 @@ class ManualPhotoEditor(ctk.CTkToplevel):
         self.adjustment = replace(self.record.adjustment)
         self.config = replace(self.record.processing_config)
         self.title(f"IDCraft Studio — Manual Photo Editor — {self.record.emplid}")
-        # Keep the complete editor visible on the 1280x720 workstations used in
-        # production.  The previous 680px height let Windows place the dialog
-        # below the usable work area, hiding the action row.
-        self.geometry("920x640")
-        self.minsize(820, 580)
+        # Keep the complete editor visible while avoiding an oversized modal on
+        # the 1280x720 workstations used in production.
+        self.geometry("800x560")
+        self.minsize(760, 500)
         self.transient(parent.winfo_toplevel())
         self.grab_set()
         self.bind("<Escape>", lambda _event: self.destroy())
@@ -318,23 +317,23 @@ class ManualPhotoEditor(ctk.CTkToplevel):
         PageHeader(
             self, "MANUAL PHOTO EDITOR",
             "Zoom atau drag hasil foto untuk crop dan posisi non-destructive",
-        ).pack(fill="x", padx=SPACING["lg"], pady=(SPACING["md"], SPACING["sm"]))
+        ).pack(fill="x", padx=SPACING["md"], pady=(SPACING["sm"], 4))
         preview = ctk.CTkFrame(self, fg_color="transparent")
-        preview.pack(fill="both", expand=True, padx=SPACING["lg"])
+        preview.pack(fill="both", expand=True, padx=SPACING["md"])
         preview.grid_columnconfigure((0, 1), weight=1)
         preview.grid_rowconfigure(1, weight=1)
         for column, text in enumerate(("BEFORE", "AFTER — drag untuk posisi")):
-            ctk.CTkLabel(preview, text=text, text_color=COLORS["navy"], font=(FONT_FAMILY, 11, "bold")).grid(row=0, column=column, pady=(0, 5))
+            ctk.CTkLabel(preview, text=text, text_color=COLORS["navy"], font=(FONT_FAMILY, 10, "bold")).grid(row=0, column=column, pady=(0, 3))
         self.before_label = ctk.CTkLabel(preview, text="", fg_color=COLORS["surface_alt"], corner_radius=RADIUS["md"])
         self.after_label = ctk.CTkLabel(preview, text="Memuat preview...", fg_color=COLORS["surface_alt"], corner_radius=RADIUS["md"])
-        self.before_label.grid(row=1, column=0, sticky="nsew", padx=(0, 6))
-        self.after_label.grid(row=1, column=1, sticky="nsew", padx=(6, 0))
+        self.before_label.grid(row=1, column=0, sticky="nsew", padx=(0, 4))
+        self.after_label.grid(row=1, column=1, sticky="nsew", padx=(4, 0))
         self.after_label.bind("<ButtonPress-1>", self._drag_start)
         self.after_label.bind("<B1-Motion>", self._drag_move)
         self.after_label.bind("<MouseWheel>", self._mouse_zoom)
 
         controls = ctk.CTkFrame(self, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
-        controls.pack(fill="x", padx=SPACING["lg"], pady=SPACING["sm"])
+        controls.pack(fill="x", padx=SPACING["md"], pady=6)
         self.zoom_var = ctk.DoubleVar(value=self.adjustment.zoom)
         self.rotate_var = ctk.DoubleVar(value=self.adjustment.rotation)
         self.x_var = ctk.DoubleVar(value=self.adjustment.offset_x)
@@ -346,19 +345,19 @@ class ManualPhotoEditor(ctk.CTkToplevel):
             ("POSISI Y", self.y_var, -1, 1),
         )):
             controls.grid_columnconfigure(column, weight=1)
-            ctk.CTkLabel(controls, text=label, font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"]).grid(row=0, column=column, pady=(8, 0))
-            ctk.CTkSlider(controls, variable=variable, from_=low, to=high, command=lambda _value: self._schedule_preview()).grid(row=1, column=column, sticky="ew", padx=8, pady=(3, 8))
+            ctk.CTkLabel(controls, text=label, font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"]).grid(row=0, column=column, pady=(6, 0))
+            ctk.CTkSlider(controls, variable=variable, from_=low, to=high, command=lambda _value: self._schedule_preview()).grid(row=1, column=column, sticky="ew", padx=6, pady=(2, 6))
 
         actions = ctk.CTkFrame(self, fg_color="transparent")
-        actions.pack(fill="x", padx=SPACING["lg"], pady=(0, SPACING["md"]))
+        actions.pack(fill="x", padx=SPACING["md"], pady=(0, SPACING["sm"]))
         self.background_var = ctk.StringVar(value=self.config.background)
-        ctk.CTkLabel(actions, text="BACKGROUND", font=(FONT_FAMILY, 10, "bold"), text_color=COLORS["muted"]).pack(side="left")
-        ctk.CTkEntry(actions, textvariable=self.background_var, width=120).pack(side="left", padx=6)
-        secondary_button(actions, "APPLY", self._schedule_preview, width=70).pack(side="left")
-        secondary_button(actions, "CROP 3:4", self._open_crop, width=90).pack(side="left", padx=(6, 0))
-        secondary_button(actions, "REPLACE PHOTO", self._replace_photo, width=130).pack(side="left", padx=6)
-        secondary_button(actions, "RESET", self._reset, width=80).pack(side="right", padx=6)
-        primary_button(actions, "SAVE ADJUSTMENT", self._save, width=150).pack(side="right")
+        ctk.CTkLabel(actions, text="BACKGROUND", font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"]).pack(side="left")
+        ctk.CTkEntry(actions, textvariable=self.background_var, width=105).pack(side="left", padx=5)
+        secondary_button(actions, "APPLY", self._schedule_preview, width=60).pack(side="left")
+        secondary_button(actions, "CROP 3:4", self._open_crop, width=82).pack(side="left", padx=(5, 0))
+        secondary_button(actions, "REPLACE PHOTO", self._replace_photo, width=112).pack(side="left", padx=5)
+        secondary_button(actions, "RESET", self._reset, width=70).pack(side="right", padx=5)
+        primary_button(actions, "SAVE ADJUSTMENT", self._save, width=140).pack(side="right")
 
     def _current_adjustment(self) -> PhotoAdjustment:
         return PhotoAdjustment(
@@ -396,7 +395,7 @@ class ManualPhotoEditor(ctk.CTkToplevel):
             rendered = self.service.render_preview(
                 self.record_id, self._current_config(), self._current_adjustment()
             )
-            preview = ImageOps.contain(rendered, (300, 320))
+            preview = ImageOps.contain(rendered, (260, 300))
             self.after_image = ctk.CTkImage(preview, size=preview.size)
             self.after_label.configure(text="", image=self.after_image)
         except Exception as exc:
