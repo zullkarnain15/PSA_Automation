@@ -85,3 +85,20 @@ def test_label_missing_branch_is_reviewed_and_not_printed(database, tmp_path: Pa
     groups, review = service.groups_for_batch(batch["id"])
     assert groups == []
     assert review[0]["reason"]
+
+
+def test_print_pdf_targets_named_windows_printer(monkeypatch, tmp_path: Path) -> None:
+    calls: list[tuple[Path, str, str]] = []
+
+    monkeypatch.setattr(
+        "os.startfile",
+        lambda path, operation="open", arguments="": calls.append(
+            (Path(path), operation, arguments)
+        ),
+        raising=False,
+    )
+
+    output = tmp_path / "labels.pdf"
+    LabelPrintService.print_pdf(output, "Front Desk Printer")
+
+    assert calls == [(output, "printto", "Front Desk Printer")]

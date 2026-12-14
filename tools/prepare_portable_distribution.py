@@ -1,4 +1,4 @@
-"""Assemble the onefile EXE with external portable resources."""
+"""Assemble a PyInstaller Onedir build with external portable resources."""
 
 from __future__ import annotations
 
@@ -32,18 +32,26 @@ def directory_size(path: Path) -> int:
     return sum(item.stat().st_size for item in path.rglob("*") if item.is_file())
 
 
-def assemble(executable: Path, destination: Path, *, replace_resources: bool) -> dict:
-    executable = executable.resolve()
+def assemble(distribution: Path, destination: Path, *, replace_resources: bool) -> dict:
+    distribution = distribution.resolve()
     destination = destination.resolve()
-    if not executable.is_file():
-        raise FileNotFoundError(f"Built executable not found: {executable}")
+    executable = distribution / "PSA_Automation.exe"
+    if not distribution.is_dir() or not executable.is_file():
+        raise FileNotFoundError(
+            f"PyInstaller Onedir distribution not found or incomplete: {distribution}"
+        )
     destination.mkdir(parents=True, exist_ok=True)
-    target_executable = destination / "PSA_Automation.exe"
-    shutil.copy2(executable, target_executable)
+    if any(destination.iterdir()):
+        raise FileExistsError(
+            f"Refusing to overwrite a non-empty distribution directory: {destination}"
+        )
+    shutil.copytree(distribution, destination, dirs_exist_ok=True)
+    target_executable = destination / executable.name
 
     registry_source = ROOT / "models" / "model_registry.json"
     registry = json.loads(registry_source.read_text(encoding="utf-8"))
     resources: list[tuple[Path, Path]] = [
+        (ROOT / "version.json", destination / "version.json"),
         (registry_source, destination / "models" / "model_registry.json"),
         (ROOT / "models" / "id_card" / "model_info.json", destination / "models" / "id_card" / "model_info.json"),
         (ROOT / "models" / "id_card" / "NOTICE.txt", destination / "models" / "id_card" / "NOTICE.txt"),
@@ -91,13 +99,18 @@ def assemble(executable: Path, destination: Path, *, replace_resources: bool) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--executable", type=Path, required=True)
+    parser.add_argument(
+        "--distribution",
+        type=Path,
+        required=True,
+        help="PyInstaller Onedir directory containing PSA_Automation.exe",
+    )
     parser.add_argument("--destination", type=Path, required=True)
     parser.add_argument("--replace-resources", action="store_true")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     result = assemble(
-        args.executable,
+        args.distribution,
         args.destination,
         replace_resources=args.replace_resources,
     )

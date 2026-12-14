@@ -41,8 +41,8 @@ class LabelPrintDialog(ctk.CTkToplevel):
         self.summary_var = ctk.StringVar(value="0 cabang | 0 karyawan | 0 label | 0 lembar")
         self.status_var = ctk.StringVar(value="Pilih batch produksi.")
         self.title("Print Label - IDCraft Studio")
-        self.geometry("1180x720")
-        self.minsize(1040, 640)
+        self.geometry("1100x680")
+        self.minsize(1000, 600)
         self.transient(parent)
         self.grab_set()
         self._build()
@@ -272,7 +272,7 @@ class LabelPrintDialog(ctk.CTkToplevel):
                 raise ValueError("Pilih minimal satu cabang.")
             self.service.calibration.save(self.preset_var.get(), self.printer_var.get(), layout.offset_x_mm, layout.offset_y_mm)
             path = self.service.export_pdf(batch_id, layout, self._output_path(), printer_name=self.printer_var.get())
-            self.service.print_pdf(path)
+            self.service.print_pdf(path, self.printer_var.get())
         except Exception as exc:
             messagebox.showerror("Print Label", str(exc), parent=self)
 

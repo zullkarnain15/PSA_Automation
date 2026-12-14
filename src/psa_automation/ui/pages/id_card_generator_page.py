@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import queue
 import os
 import tkinter as tk
@@ -308,10 +309,10 @@ class ManualPhotoEditor(ctk.CTkToplevel):
             )
         self.config = replace(self.record.processing_config)
         self.title(f"IDCraft Studio — Manual Photo Editor — {self.record.emplid}")
-        # Keep the complete editor visible while avoiding an oversized modal on
-        # the 1280x720 workstations used in production.
-        self.geometry("800x560")
-        self.minsize(760, 500)
+        # Keep the preview and adjustment actions visible on Windows display
+        # scaling; the dialog remains smaller than the main production window.
+        self.geometry("900x650")
+        self.minsize(840, 600)
         self.transient(parent.winfo_toplevel())
         self.grab_set()
         self.bind("<Escape>", lambda _event: self.destroy())
@@ -484,6 +485,10 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         self.records: list[PhotoRecord] = []
         self.selected_ids: set[int] = set()
         self._preview_images: list[ctk.CTkImage] = []
+        self.source_folder_preference_path = self.workspace_root / "data" / "id_card_source_folder.json"
+        self.source_var = ctk.StringVar()
+        self.remember_source_var = ctk.BooleanVar(value=False)
+        self._load_source_folder_preference()
 
         PageHeader(
             self, "IDCraft Studio",
@@ -531,10 +536,22 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         source.pack(fill="x", pady=(2, 3))
         source.grid_columnconfigure(1, weight=1)
         ctk.CTkLabel(source, text="SOURCE FOLDER", font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"]).grid(row=0, column=0, padx=(8, 5), pady=4)
-        self.source_var = ctk.StringVar()
         ctk.CTkEntry(source, textvariable=self.source_var).grid(row=0, column=1, sticky="ew", pady=6)
         secondary_button(source, "PILIH", self.choose_folder, width=65, height=26, font=(FONT_FAMILY, 9, "bold")).grid(row=0, column=2, padx=5)
         primary_button(source, "SCAN FOLDER", self.scan_folder, width=105, height=26, font=(FONT_FAMILY, 9, "bold")).grid(row=0, column=3, padx=(0, 6))
+        ctk.CTkCheckBox(
+            source,
+            text="REMEMBER SOURCE FOLDER",
+            variable=self.remember_source_var,
+            command=self._save_source_folder_preference,
+            width=180,
+            height=22,
+            checkbox_width=18,
+            checkbox_height=18,
+            font=(FONT_FAMILY, 8, "bold"),
+            fg_color=COLORS["blue"],
+            hover_color=COLORS["blue_hover"],
+        ).grid(row=1, column=1, sticky="w", padx=(0, 6), pady=(0, 4))
 
         cards = ctk.CTkFrame(content, fg_color="transparent")
         cards.pack(fill="x", pady=(0, 3))
@@ -854,15 +871,44 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         config.validate()
         return config
 
+    def _load_source_folder_preference(self) -> None:
+        try:
+            payload = json.loads(self.source_folder_preference_path.read_text(encoding="utf-8"))
+            remember = bool(payload.get("remember", False))
+            folder = str(payload.get("folder", "")).strip()
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return
+        self.remember_source_var.set(remember)
+        if remember and folder and Path(folder).is_dir():
+            self.source_var.set(folder)
+
+    def _save_source_folder_preference(self) -> None:
+        remember = bool(self.remember_source_var.get())
+        folder = self.source_var.get().strip() if remember else ""
+        if folder and not Path(folder).is_dir():
+            folder = ""
+        payload = {"remember": remember, "folder": folder}
+        try:
+            self.source_folder_preference_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.source_folder_preference_path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+            temporary.replace(self.source_folder_preference_path)
+        except OSError:
+            pass
+
     def choose_folder(self) -> None:
         selected = filedialog.askdirectory(parent=self)
         if selected:
             self.source_var.set(selected)
+            if self.remember_source_var.get():
+                self._save_source_folder_preference()
 
     def scan_folder(self) -> None:
         if self.task_runner.running:
             return
         root = Path(self.source_var.get().strip())
+        if self.remember_source_var.get():
+            self._save_source_folder_preference()
         self.task_kind = "scan"
         self._start_task(lambda progress, cancel: self.service.scan(root, progress, cancel))
 

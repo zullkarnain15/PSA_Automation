@@ -292,6 +292,22 @@ def test_manual_crop_fills_output_canvas_without_vertical_padding() -> None:
     assert alpha_box[1] == 0 and alpha_box[3] == ID_PHOTO_PIXEL_SIZE[1]
 
 
+def test_auto_crop_removes_background_strip_below_subject() -> None:
+    source = Image.new("RGB", (100, 200), "#6486BF")
+    ImageDraw.Draw(source).rectangle((20, 10, 80, 180), fill="#202020")
+    alpha = Image.new("L", source.size, 0)
+    ImageDraw.Draw(alpha).rectangle((20, 10, 80, 180), fill=255)
+
+    rendered, _status, _notes = PhotoRenderer().render(
+        source,
+        alpha,
+        PhotoProcessingConfig(background="#6486BF", smart_face_crop=False),
+        PhotoAdjustment(),
+    )
+
+    assert rendered.getpixel((ID_PHOTO_PIXEL_SIZE[0] // 2, ID_PHOTO_PIXEL_SIZE[1] - 1))[3] == 0
+
+
 def test_manual_crop_preview_and_save_do_not_repeat_ai_inference(tmp_path: Path) -> None:
     service, matting, face = _service(tmp_path)
     photos = tmp_path / "photos"

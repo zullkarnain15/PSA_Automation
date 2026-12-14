@@ -163,9 +163,27 @@ class PhotoRenderer:
         )
         source = source.resize(resized_size, Image.Resampling.LANCZOS)
         alpha = alpha.resize(resized_size, Image.Resampling.LANCZOS)
-        source.putalpha(alpha)
+        source_alpha = alpha
+        if not manual_crop:
+            # Do not carry the solid photo background below the subject into
+            # the card template. This removes the visible bottom strip while
+            # preserving the configured background around the upper body.
+            subject_bottom = min(source.height, max(0, round(bbox[3] * scale)))
+            if subject_bottom < source.height:
+                source_alpha = source_alpha.copy()
+                source_alpha.paste(0, (0, subject_bottom, source.width, source.height))
+        source.putalpha(source_alpha)
 
         canvas = self._background(config)
+        if not manual_crop:
+            output_subject_bottom = paste_y + subject_bottom
+            if 0 <= output_subject_bottom < canvas.height:
+                canvas_alpha = canvas.getchannel("A")
+                canvas_alpha.paste(
+                    0,
+                    (0, output_subject_bottom, canvas.width, canvas.height),
+                )
+                canvas.putalpha(canvas_alpha)
         canvas.alpha_composite(source, (paste_x, paste_y))
 
         notes: list[str] = []

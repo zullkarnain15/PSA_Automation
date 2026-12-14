@@ -136,11 +136,11 @@ def test_runtime_only_diagnostic_does_not_require_model(tmp_path: Path) -> None:
     assert payload["dependencies"]["onnxruntime"]
 
 
-def test_pyinstaller_spec_is_onefile_and_excludes_external_models() -> None:
+def test_pyinstaller_spec_is_onedir_and_excludes_external_models() -> None:
     spec = (Path(__file__).parents[1] / "PSA_Automation.spec").read_text(encoding="utf-8")
     assert "a.binaries" in spec
     assert "a.datas" in spec
-    assert "exclude_binaries=True" not in spec
-    assert "COLLECT(" not in spec
+    assert "exclude_binaries=True" in spec
+    assert "COLLECT(" in spec
     assert ".onnx" not in spec
     assert "assets/models" not in spec

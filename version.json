@@ -1,0 +1,37 @@
+{
+  "application_version": "0.1.0",
+  "build_version": "0.1.0",
+  "database_schema_version": 14,
+  "dependency_compatibility": {
+    "requirements_file": "requirements.txt",
+    "build_requirements_file": "requirements-build.txt",
+    "python": "not declared; current repository benchmark: 3.14.6",
+    "operating_system": "Windows; minimum version not declared",
+    "browser": "installed Microsoft Edge via Playwright channel msedge; browser version not pinned",
+    "network": "no runtime downloads"
+  },
+  "model_components": {
+    "registry": {
+      "path": "models/model_registry.json",
+      "schema_version": 1,
+      "registry_version": "1.2.0"
+    },
+    "modnet.fp32": {
+      "path": "models/id_card/modnet.onnx",
+      "version": "xenova-fa2fa546",
+      "file_size_bytes": 25888640,
+      "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
+      "runtime": "onnxruntime-cpu",
+      "lazy_load": true
+    },
+    "yunet.fp32": {
+      "path": "models/id_card/yunet.onnx",
+      "version": "opencv-zoo-2023mar",
+      "file_size_bytes": 232589,
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "runtime": "onnxruntime-cpu",
+      "lazy_load": true
+    }
+  },
+  "release_channel": "unreleased"
+}

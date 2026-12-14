@@ -140,7 +140,7 @@ python -m pytest -q -m integration tests/test_upload_peoplesoft_mock.py
 
 ## Packaging tanpa browser
 
-Jika memakai PyInstaller, bundel source, `psa-automation-logo-v3.png`, `psa-automation-logo-v3.ico`, theme, dan migration saja. Gunakan file `.ico` tersebut sebagai icon EXE. Exclude folder browser/cache Playwright, Edge/Chromium, database/settings user, credential, log, screenshot, dan report. Edge diperiksa saat runtime; bila tidak tersedia aplikasi menampilkan pesan dan tombol login dinonaktifkan.
+Packaging produksi wajib mengikuti [RELEASE_GUIDE.md](RELEASE_GUIDE.md): gunakan PyInstaller Onedir, simpan model AI dan template sebagai resource eksternal tervalidasi, dan jangan membundel Edge/Chromium, browser profile, database/settings user, credential, log, screenshot, report, atau cache. Edge diperiksa saat runtime; bila tidak tersedia aplikasi menampilkan pesan dan tombol login dinonaktifkan. IDCraft Studio tetap menyediakan menu PDF sekaligus mendukung cetak langsung melalui Windows Print Spooler.
 
 ## Batasan validasi langsung
 

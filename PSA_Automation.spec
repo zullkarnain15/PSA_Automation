@@ -6,8 +6,9 @@ from PyInstaller.utils.hooks import collect_all, collect_dynamic_libs, collect_s
 customtkinter_datas, customtkinter_binaries, customtkinter_hidden = collect_all("customtkinter")
 playwright_datas, playwright_binaries, playwright_hidden = collect_all("playwright")
 
-# Internal UI resources are extracted by onefile into sys._MEIPASS. External
-# models/templates are intentionally absent and remain beside the executable.
+# UI resources are bundled into the PyInstaller Onedir internal tree. External
+# models/templates are intentionally absent from the executable and remain
+# beside the executable in the portable distribution.
 datas = [
     ("assets/branding", "assets/branding"),
     ("assets/icons", "assets/icons"),
@@ -59,6 +60,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
+    exclude_binaries=True,
     name="PSA_Automation",
     debug=False,
     bootloader_ignore_signals=False,
@@ -71,4 +73,13 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=["assets/icons/LOGOPSA_F.ico"],
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    name="PSA_Automation",
 )

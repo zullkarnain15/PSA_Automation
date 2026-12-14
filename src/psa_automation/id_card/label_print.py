@@ -374,8 +374,12 @@ class LabelPrintService:
         return self.render_pdf(layout, output_path, borders=True)
 
     @staticmethod
-    def print_pdf(path: Path) -> None:
+    def print_pdf(path: Path, printer_name: str = "") -> None:
         if hasattr(os, "startfile"):
-            os.startfile(path, "print")  # type: ignore[attr-defined]
+            printer = str(printer_name or "").strip()
+            if printer and printer.casefold() not in {"default", "default printer"}:
+                os.startfile(path, "printto", printer)  # type: ignore[attr-defined]
+            else:
+                os.startfile(path, "print")  # type: ignore[attr-defined]
         else:
             raise OSError("Print langsung hanya tersedia pada Windows.")
