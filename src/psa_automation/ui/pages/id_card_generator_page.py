@@ -646,7 +646,13 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         main_actions.pack(fill="x", side="top")
         button_font = (FONT_FAMILY, 9, "bold")
         primary_button(main_actions, "PROCESS SELECTED", lambda: self.process(False), width=138, height=28, font=button_font).pack(side="left", padx=(6, 2), pady=6)
-        primary_button(main_actions, "PRINT TO", self.export_selected_pdf, width=90, height=28, font=button_font).pack(side="left", padx=2, pady=6)
+        primary_button(
+            main_actions, "PRINT TO", self.export_selected_pdf, width=90, height=28, font=button_font,
+            fg_color=COLORS["success"], hover_color="#0F5F3A", text_color=COLORS["surface"],
+        ).pack(side="left", padx=2, pady=6)
+        secondary_button(
+            main_actions, "MANUAL EDIT", self.manual_edit, width=100, height=28, font=button_font,
+        ).pack(side="left", padx=2, pady=6)
         self.view_output_button = secondary_button(
             main_actions, "VIEW OUTPUT", self.open_last_output, width=105, height=28,
             font=button_font, state="disabled",
@@ -658,7 +664,6 @@ class IdCardGeneratorPage(ctk.CTkFrame):
         self.more_actions_button.pack(side="left", padx=2, pady=6)
         self.more_actions = ctk.CTkFrame(actions, fg_color="transparent")
         secondary_button(self.more_actions, "PROCESS ALL", lambda: self.process(True), width=105, height=28, font=button_font).pack(side="left", padx=2, pady=6)
-        secondary_button(self.more_actions, "MANUAL EDIT", self.manual_edit, width=100, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(self.more_actions, "REPLACE PHOTO", self.replace_photo, width=110, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(self.more_actions, "REAPPLY AUTO CROP", self.reapply_auto_crop, width=135, height=28, font=button_font).pack(side="left", padx=2, pady=6)
         secondary_button(self.more_actions, "RETRY", self.retry, width=70, height=28, font=button_font).pack(side="left", padx=2, pady=6)
