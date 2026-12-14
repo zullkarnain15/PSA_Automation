@@ -9,6 +9,7 @@ from psa_automation.ui.pages.create_nik_workspace_page import (
     CreateNikPage,
     ReviewDateField,
     build_branch_email,
+    build_employee_table,
     filter_rows,
 )
 
@@ -25,7 +26,7 @@ def test_filters_dates_inclusive_and_empty_creation_date():
         filter_rows(rows,date_from='31/02/2026')
 
 
-def test_branch_email_groups_and_compacts_names_per_branch():
+def test_branch_email_uses_employee_table_and_keeps_all_selected_rows():
     rows = [
         {'name': 'Alpha 1', 'employee_id': 'NIK-1', 'location': 'Bandung'},
         {'name': 'Alpha 2', 'employee_id': 'NIK-2', 'location': 'Bandung'},
@@ -35,12 +36,23 @@ def test_branch_email_groups_and_compacts_names_per_branch():
     ]
     subject, body = build_branch_email(rows)
     assert subject == BRANCH_EMAIL_SUBJECT
-    assert '- Alpha 1 (NIK: NIK-1)' in body
-    assert '- Alpha 3 (NIK: NIK-3)' in body
-    assert 'Alpha 4' not in body
-    assert '- dan 1 karyawan lainnya' in body
-    assert 'Cabang: Jakarta' in body
+    assert '| No | Nama Karyawan | NIK   | Cabang  |' in body
+    assert '| 4  | Alpha 4       | NIK-4 | Bandung |' in body
+    assert '| 5  | Beta 1        | NIK-5 | Jakarta |' in body
+    assert build_employee_table(rows).count('Alpha') == 4
     assert 'To:' not in body and 'Cc:' not in body and 'Bcc:' not in body
+
+
+def test_branch_email_template_can_be_customized():
+    subject, body = build_branch_email(
+        [{'name': 'Alpha', 'employee_id': 'NIK-1', 'location': 'Bandung'}],
+        subject='NIK Baru',
+        body_template='Pembuka\n\n{{TABLE}}\n\nPenutup',
+    )
+    assert subject == 'NIK Baru'
+    assert body.startswith('Pembuka\n')
+    assert '| Alpha' in body
+    assert body.endswith('Penutup')
 
 
 @pytest.fixture(scope='module')

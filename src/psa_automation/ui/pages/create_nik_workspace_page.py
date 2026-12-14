@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
+import subprocess
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
@@ -25,43 +27,50 @@ from .create_nik_page import ReviewDetailDialog, DatePickerField, FIELD_LABELS
 
 
 BRANCH_EMAIL_SUBJECT = 'Informasi NIK Karyawan Baru'
+EMAIL_TABLE_TOKEN = '{{TABLE}}'
+DEFAULT_EMAIL_BODY = f'''Dear Bapak/Ibu,
+
+Dengan hormat,
+
+Berikut kami informasikan NIK karyawan baru sebagai berikut:
+
+{EMAIL_TABLE_TOKEN}
+
+Best regards,
+Personnel Dept.'''
 
 
-def build_branch_email(rows):
+def build_employee_table(rows):
+    """Render selected employees as a readable plain-text email table."""
+    headers = ('No', 'Nama Karyawan', 'NIK', 'Cabang')
+    data = []
+    for index, row in enumerate(rows, start=1):
+        values = (
+            str(index),
+            str(row.get('name') or row.get('employee_id') or 'Karyawan tanpa nama'),
+            str(row.get('nik') or row.get('employee_id') or '-'),
+            str(row.get('branch') or row.get('location') or row.get('company') or 'Cabang belum ditentukan'),
+        )
+        data.append(tuple(value.replace('\r', ' ').replace('\n', ' ').strip() for value in values))
+    widths = [max(len(headers[index]), *(len(row[index]) for row in data)) for index in range(len(headers))]
+    separator = '+' + '+'.join('-' * (width + 2) for width in widths) + '+'
+    output = [separator, '| ' + ' | '.join(header.ljust(widths[index]) for index, header in enumerate(headers)) + ' |', separator]
+    output.extend('| ' + ' | '.join(value.ljust(widths[index]) for index, value in enumerate(row)) + ' |' for row in data)
+    output.append(separator)
+    return '\n'.join(output)
+
+
+def build_branch_email(rows, subject=BRANCH_EMAIL_SUBJECT, body_template=DEFAULT_EMAIL_BODY):
     """Build the Outlook draft content without filling To, Cc, or Bcc."""
-    grouped = {}
-    for row in rows:
-        branch = str(row.get('branch') or row.get('location') or row.get('company') or 'Cabang belum ditentukan').strip()
-        name = str(row.get('name') or row.get('employee_id') or 'Karyawan tanpa nama').strip()
-        nik = str(row.get('nik') or row.get('employee_id') or '-').strip()
-        grouped.setdefault(branch, []).append((name, nik))
-
-    lines = [
-        'Dear Bapak/Ibu,',
-        '',
-        'Dengan hormat,',
-        '',
-        'Berikut kami informasikan NIK karyawan baru sebagai berikut:',
-        '',
-    ]
-    for branch, employees in grouped.items():
-        lines.append(f'Cabang: {branch}')
-        for name, nik in employees[:3]:
-            lines.append(f'- {name} (NIK: {nik})')
-        if len(employees) > 3:
-            lines.append(f'- dan {len(employees) - 3} karyawan lainnya')
-        lines.append('')
-    lines.extend([
-        'Mohon bantuannya untuk meneruskan informasi ini kepada cabang terkait.',
-        '',
-        'Best regards,',
-        'Personnel Dept.',
-    ])
-    return BRANCH_EMAIL_SUBJECT, '\n'.join(lines)
+    table = build_employee_table(rows)
+    body = body_template.replace(EMAIL_TABLE_TOKEN, table)
+    if EMAIL_TABLE_TOKEN not in body_template:
+        body = f'{body.rstrip()}\n\n{table}'
+    return subject.strip() or BRANCH_EMAIL_SUBJECT, body
 
 
 def open_outlook_draft(subject, body):
-    """Open a new Outlook draft, falling back to the default mail handler."""
+    """Open a new Outlook desktop draft, falling back only when Outlook is unavailable."""
     if os.name == 'nt':
         try:
             import win32com.client  # Optional dependency provided by some Outlook installs.
@@ -74,6 +83,24 @@ def open_outlook_draft(subject, body):
             return
         except Exception:
             # Keep the feature usable when pywin32 or the Outlook COM server is unavailable.
+            pass
+        try:
+            encode = lambda value: base64.b64encode(value.encode('utf-16le')).decode('ascii')
+            subject64, body64 = encode(subject), encode(body)
+            script = (
+                "$encoding=[Text.Encoding]::Unicode;"
+                f"$subject=$encoding.GetString([Convert]::FromBase64String('{subject64}'));"
+                f"$body=$encoding.GetString([Convert]::FromBase64String('{body64}'));"
+                "$outlook=New-Object -ComObject Outlook.Application;"
+                "$draft=$outlook.CreateItem(0);$draft.Subject=$subject;$draft.Body=$body;"
+                "$draft.Display($false)"
+            )
+            subprocess.Popen(
+                ['powershell.exe', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', script],
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            )
+            return
+        except Exception:
             pass
     mailto = f'mailto:?subject={quote(subject)}&body={quote(body)}'
     if os.name == 'nt':
@@ -256,6 +283,7 @@ class CreateNikPage(ctk.CTkFrame):
         super().__init__(parent,fg_color=COLORS['background'])
         from psa_automation.settings import SettingsService
         root = Path(workspace_root)
+        self.workspace_root = root
         self.settings_service = settings_service or SettingsService(root/'config'/'settings.json')
         self.database = CreateNikDatabase(root/'data'/'review_data.db')
         self.database.migrate()
@@ -269,6 +297,8 @@ class CreateNikPage(ctk.CTkFrame):
         self._loading = False
         self._pending_import = None
         self.checked_ids = set()
+        self.email_subject, self.email_body = self._load_email_settings()
+        self._email_settings_dialog = None
         self.search_var = tk.StringVar()
         self.from_var = tk.StringVar()
         self.to_var = tk.StringVar()
@@ -280,11 +310,17 @@ class CreateNikPage(ctk.CTkFrame):
         self.count_label.pack(side='right')
         actions = ctk.CTkFrame(self,fg_color=COLORS['surface'],corner_radius=8)
         actions.pack(fill='x',padx=12,pady=4)
-        for index,(label,command) in enumerate([('1  Import Excel',self.import_excel),('2  Buat folder',self.create_folders),
-                              ('3  Scan & Extract',self.extract),('4  Review',self.review),('Validasi',self.validate),
-                              ('Send to Branch',self.send_to_branch)]):
-            factory = primary_button if index==0 else secondary_button
-            button = factory(actions,label,command,width=130,height=34)
+        action_specs = [('1  Import Excel',self.import_excel),('2  Buat folder',self.create_folders),
+                        ('3  Scan & Extract',self.extract),('4  Review',self.review),('Validasi',self.validate),
+                        ('Email Setting',self.open_email_settings),('Send to Branch',self.send_to_branch)]
+        for index,(label,command) in enumerate(action_specs):
+            if label == 'Send to Branch':
+                button = primary_button(actions,label,command,width=130,height=34,
+                                        fg_color=COLORS['success'],hover_color='#0F5F3A',
+                                        text_color=COLORS['surface'])
+            else:
+                factory = primary_button if index==0 else secondary_button
+                button = factory(actions,label,command,width=112 if label == 'Email Setting' else 130,height=34)
             button.pack(side='left',padx=3)
             self.buttons.append(button)
         folder_line = ctk.CTkFrame(self,fg_color='transparent')
@@ -376,7 +412,11 @@ class CreateNikPage(ctk.CTkFrame):
                 '[x]' if cid in self.checked_ids else '[ ]',
                 row['employee_id'] or '',row['name'],row['start_date'],row['job'],row['location'],row['company'],row['display_status'],
             ))
-        self.table.tree.selection_set([i for i in selection if self.table.tree.exists(i)])
+        checked_selection = [str(cid) for cid in self.checked_ids]
+        self.table.tree.selection_set([
+            iid for iid in dict.fromkeys((*selection, *checked_selection))
+            if self.table.tree.exists(iid)
+        ])
         self.count_label.configure(text=f'{len(visible)} dari {len(rows)} kandidat')
         self.update_controls()
 
@@ -389,11 +429,85 @@ class CreateNikPage(ctk.CTkFrame):
         cid = int(iid)
         if cid in self.checked_ids:
             self.checked_ids.remove(cid)
+            tree.selection_remove(iid)
         else:
             self.checked_ids.add(cid)
+            tree.selection_add(iid)
         tree.set(iid, 'selected', '[x]' if cid in self.checked_ids else '[ ]')
         self.update_controls()
         return 'break'
+
+    def _load_email_settings(self):
+        path = self.workspace_root / 'data' / 'create_nik_email.json'
+        try:
+            payload = json.loads(path.read_text(encoding='utf-8'))
+            return (
+                str(payload.get('subject') or BRANCH_EMAIL_SUBJECT),
+                str(payload.get('body') or DEFAULT_EMAIL_BODY),
+            )
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return BRANCH_EMAIL_SUBJECT, DEFAULT_EMAIL_BODY
+
+    def _save_email_settings(self, subject, body):
+        path = self.workspace_root / 'data' / 'create_nik_email.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'subject': subject, 'body': body}, indent=2), encoding='utf-8')
+        temporary.replace(path)
+
+    def open_email_settings(self):
+        if self._email_settings_dialog is not None and self._email_settings_dialog.winfo_exists():
+            self._email_settings_dialog.focus_force()
+            return
+        dialog = ctk.CTkToplevel(self)
+        self._email_settings_dialog = dialog
+        dialog.title('Email Setting - Send to Branch')
+        dialog.geometry('760x610')
+        dialog.minsize(620, 480)
+        dialog.transient(self.winfo_toplevel())
+
+        ctk.CTkLabel(dialog, text='EMAIL SETTING', font=('Segoe UI', 18, 'bold'),
+                     text_color=COLORS['navy']).pack(anchor='w', padx=18, pady=(16, 4))
+        ctk.CTkLabel(dialog, text='To, Cc, dan Bcc selalu dibiarkan kosong. Gunakan {{TABLE}} untuk menyisipkan tabel karyawan.',
+                     text_color=COLORS['muted'], wraplength=700, justify='left').pack(anchor='w', padx=18, pady=(0, 12))
+
+        ctk.CTkLabel(dialog, text='Subject', font=('Segoe UI', 11, 'bold')).pack(anchor='w', padx=18)
+        subject_var = tk.StringVar(value=self.email_subject)
+        ctk.CTkEntry(dialog, textvariable=subject_var, height=34).pack(fill='x', padx=18, pady=(4, 12))
+
+        ctk.CTkLabel(dialog, text='Body email', font=('Segoe UI', 11, 'bold')).pack(anchor='w', padx=18)
+        body = ctk.CTkTextbox(dialog, height=360, wrap='word', font=('Segoe UI', 11))
+        body.pack(fill='both', expand=True, padx=18, pady=(4, 12))
+        body.insert('1.0', self.email_body)
+
+        actions = ctk.CTkFrame(dialog, fg_color='transparent')
+        actions.pack(fill='x', padx=18, pady=(0, 16))
+
+        def close():
+            self._email_settings_dialog = None
+            dialog.destroy()
+
+        def save():
+            subject = subject_var.get().strip() or BRANCH_EMAIL_SUBJECT
+            template = body.get('1.0', 'end').strip()
+            if not template:
+                messagebox.showerror('Email Setting', 'Body email tidak boleh kosong.', parent=dialog)
+                return
+            if EMAIL_TABLE_TOKEN not in template:
+                messagebox.showerror('Email Setting', 'Body email wajib memiliki placeholder {{TABLE}}.', parent=dialog)
+                return
+            try:
+                self._save_email_settings(subject, template)
+                self.email_subject, self.email_body = subject, template
+                self.status.configure(text='Email setting berhasil disimpan.')
+                close()
+            except OSError as exc:
+                messagebox.showerror('Email Setting', f'Setting tidak dapat disimpan: {exc}', parent=dialog)
+
+        secondary_button(actions, 'BATAL', close, width=90, height=32).pack(side='right', padx=(6, 0))
+        primary_button(actions, 'SIMPAN', save, width=100, height=32).pack(side='right')
+        dialog.protocol('WM_DELETE_WINDOW', close)
+        dialog.grab_set()
 
     def reset_filters(self):
         self.search_var.set('')
@@ -503,7 +617,7 @@ class CreateNikPage(ctk.CTkFrame):
             return
         try:
             rows = [self.workspace.get(cid) for cid in ids]
-            subject, body = build_branch_email(rows)
+            subject, body = build_branch_email(rows, self.email_subject, self.email_body)
             open_outlook_draft(subject, body)
             self.status.configure(text=f'Draft Outlook dibuat untuk {len(rows)} karyawan.')
         except Exception as exc:
