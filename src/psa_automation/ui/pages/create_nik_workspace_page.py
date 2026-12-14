@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
+import re
 import subprocess
 import tkinter as tk
 from datetime import datetime
@@ -41,7 +43,7 @@ Personnel Dept.'''
 
 
 def build_employee_table(rows):
-    """Render selected employees as a readable plain-text email table."""
+    """Render selected employees as a styled HTML email table."""
     headers = ('No', 'Nama Karyawan', 'NIK', 'Cabang')
     data = []
     for index, row in enumerate(rows, start=1):
@@ -51,22 +53,43 @@ def build_employee_table(rows):
             str(row.get('nik') or row.get('employee_id') or '-'),
             str(row.get('branch') or row.get('location') or row.get('company') or 'Cabang belum ditentukan'),
         )
-        data.append(tuple(value.replace('\r', ' ').replace('\n', ' ').strip() for value in values))
-    widths = [max(len(headers[index]), *(len(row[index]) for row in data)) for index in range(len(headers))]
-    separator = '+' + '+'.join('-' * (width + 2) for width in widths) + '+'
-    output = [separator, '| ' + ' | '.join(header.ljust(widths[index]) for index, header in enumerate(headers)) + ' |', separator]
-    output.extend('| ' + ' | '.join(value.ljust(widths[index]) for index, value in enumerate(row)) + ' |' for row in data)
-    output.append(separator)
-    return '\n'.join(output)
+        data.append(tuple(html.escape(value.replace('\r', ' ').replace('\n', ' ').strip()) for value in values))
+    header_html = ''.join(
+        f'<th style="background:#071D49;color:#FFFFFF;border:1px solid #CBD5E1;padding:8px 10px;text-align:left;">{html.escape(header)}</th>'
+        for header in headers
+    )
+    row_html = []
+    for index, row in enumerate(data):
+        background = '#FFFFFF' if index % 2 == 0 else '#F4F7FB'
+        cells = ''.join(
+            f'<td style="background:{background};border:1px solid #CBD5E1;padding:8px 10px;">{value}</td>'
+            for value in row
+        )
+        row_html.append(f'<tr>{cells}</tr>')
+    return (
+        '<table style="border-collapse:collapse;width:100%;font-family:Segoe UI,Arial,sans-serif;'
+        'font-size:10pt;margin:12px 0;">'
+        f'<thead><tr>{header_html}</tr></thead>'
+        f'<tbody>{"".join(row_html)}</tbody>'
+        '</table>'
+    )
 
 
 def build_branch_email(rows, subject=BRANCH_EMAIL_SUBJECT, body_template=DEFAULT_EMAIL_BODY):
-    """Build the Outlook draft content without filling To, Cc, or Bcc."""
+    """Build an Outlook HTML draft without filling To, Cc, or Bcc."""
     table = build_employee_table(rows)
-    body = body_template.replace(EMAIL_TABLE_TOKEN, table)
+    body = html.escape(body_template).replace('\n', '<br>\n').replace(EMAIL_TABLE_TOKEN, table)
     if EMAIL_TABLE_TOKEN not in body_template:
-        body = f'{body.rstrip()}\n\n{table}'
-    return subject.strip() or BRANCH_EMAIL_SUBJECT, body
+        body = f'{body}<br><br>{table}'
+    return subject.strip() or BRANCH_EMAIL_SUBJECT, f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:10pt;">{body}</div>'
+
+
+def html_to_plain_text(value):
+    """Keep the fallback mail handler readable when Outlook is unavailable."""
+    text = re.sub(r'<br\s*/?>', '\n', value, flags=re.IGNORECASE)
+    text = re.sub(r'</(?:div|p|tr)>', '\n', text, flags=re.IGNORECASE)
+    text = re.sub(r'<[^>]+>', '', text)
+    return html.unescape(text).strip()
 
 
 def open_outlook_draft(subject, body):
@@ -78,7 +101,7 @@ def open_outlook_draft(subject, body):
             outlook = win32com.client.Dispatch('Outlook.Application')
             draft = outlook.CreateItem(0)
             draft.Subject = subject
-            draft.Body = body
+            draft.HTMLBody = body
             draft.Display(False)
             return
         except Exception:
@@ -92,7 +115,7 @@ def open_outlook_draft(subject, body):
                 f"$subject=$encoding.GetString([Convert]::FromBase64String('{subject64}'));"
                 f"$body=$encoding.GetString([Convert]::FromBase64String('{body64}'));"
                 "$outlook=New-Object -ComObject Outlook.Application;"
-                "$draft=$outlook.CreateItem(0);$draft.Subject=$subject;$draft.Body=$body;"
+                "$draft=$outlook.CreateItem(0);$draft.Subject=$subject;$draft.HTMLBody=$body;"
                 "$draft.Display($false)"
             )
             subprocess.Popen(
@@ -102,7 +125,7 @@ def open_outlook_draft(subject, body):
             return
         except Exception:
             pass
-    mailto = f'mailto:?subject={quote(subject)}&body={quote(body)}'
+    mailto = f'mailto:?subject={quote(subject)}&body={quote(html_to_plain_text(body))}'
     if os.name == 'nt':
         os.startfile(mailto)
     else:

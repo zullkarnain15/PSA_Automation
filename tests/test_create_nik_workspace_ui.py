@@ -26,7 +26,7 @@ def test_filters_dates_inclusive_and_empty_creation_date():
         filter_rows(rows,date_from='31/02/2026')
 
 
-def test_branch_email_uses_employee_table_and_keeps_all_selected_rows():
+def test_branch_email_uses_html_employee_table_and_keeps_all_selected_rows():
     rows = [
         {'name': 'Alpha 1', 'employee_id': 'NIK-1', 'location': 'Bandung'},
         {'name': 'Alpha 2', 'employee_id': 'NIK-2', 'location': 'Bandung'},
@@ -36,10 +36,10 @@ def test_branch_email_uses_employee_table_and_keeps_all_selected_rows():
     ]
     subject, body = build_branch_email(rows)
     assert subject == BRANCH_EMAIL_SUBJECT
-    assert '| No | Nama Karyawan | NIK   | Cabang  |' in body
-    assert '| 4  | Alpha 4       | NIK-4 | Bandung |' in body
-    assert '| 5  | Beta 1        | NIK-5 | Jakarta |' in body
-    assert build_employee_table(rows).count('Alpha') == 4
+    assert '<table ' in body
+    assert '<th style=' in body and 'Nama Karyawan' in body
+    assert 'Alpha 4' in body and 'Beta 1' in body
+    assert build_employee_table(rows).count('<tr>') == 6
     assert 'To:' not in body and 'Cc:' not in body and 'Bcc:' not in body
 
 
@@ -50,9 +50,9 @@ def test_branch_email_template_can_be_customized():
         body_template='Pembuka\n\n{{TABLE}}\n\nPenutup',
     )
     assert subject == 'NIK Baru'
-    assert body.startswith('Pembuka\n')
-    assert '| Alpha' in body
-    assert body.endswith('Penutup')
+    assert '>Pembuka<br>' in body
+    assert '<table ' in body and 'Alpha' in body
+    assert body.endswith('Penutup</div>')
 
 
 @pytest.fixture(scope='module')
