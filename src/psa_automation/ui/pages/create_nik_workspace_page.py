@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox
+from urllib.parse import quote
+import webbrowser
 
 import customtkinter as ctk
 
@@ -19,6 +22,51 @@ from ..login_panel import CredentialPanel
 from ..theme import COLORS
 from ..widgets import DataTable, primary_button, secondary_button
 from .create_nik_page import ReviewDetailDialog, DatePickerField, FIELD_LABELS
+
+
+BRANCH_EMAIL_SUBJECT = 'Informasi NIK Karyawan Baru'
+
+
+def build_branch_email(rows):
+    """Build the Outlook draft content without filling To, Cc, or Bcc."""
+    grouped = {}
+    for row in rows:
+        branch = str(row.get('branch') or row.get('location') or row.get('company') or 'Cabang belum ditentukan').strip()
+        name = str(row.get('name') or row.get('employee_id') or 'Karyawan tanpa nama').strip()
+        nik = str(row.get('nik') or row.get('employee_id') or '-').strip()
+        grouped.setdefault(branch, []).append((name, nik))
+
+    lines = [
+        'Dear Bapak/Ibu,',
+        '',
+        'Dengan hormat,',
+        '',
+        'Berikut kami informasikan NIK karyawan baru sebagai berikut:',
+        '',
+    ]
+    for branch, employees in grouped.items():
+        lines.append(f'Cabang: {branch}')
+        for name, nik in employees[:3]:
+            lines.append(f'- {name} (NIK: {nik})')
+        if len(employees) > 3:
+            lines.append(f'- dan {len(employees) - 3} karyawan lainnya')
+        lines.append('')
+    lines.extend([
+        'Mohon bantuannya untuk meneruskan informasi ini kepada cabang terkait.',
+        '',
+        'Best regards,',
+        'Personnel Dept.',
+    ])
+    return BRANCH_EMAIL_SUBJECT, '\n'.join(lines)
+
+
+def open_outlook_draft(subject, body):
+    """Open a new mail draft through the user's default Outlook/mail handler."""
+    mailto = f'mailto:?subject={quote(subject)}&body={quote(body)}'
+    if os.name == 'nt':
+        os.startfile(mailto)
+    else:
+        webbrowser.open(mailto)
 
 
 def filter_rows(rows, search='', status='Semua status', date_field='start_date', date_from='', date_to=''):
@@ -207,6 +255,7 @@ class CreateNikPage(ctk.CTkFrame):
         self._was_busy = False
         self._loading = False
         self._pending_import = None
+        self.checked_ids = set()
         self.search_var = tk.StringVar()
         self.from_var = tk.StringVar()
         self.to_var = tk.StringVar()
@@ -219,7 +268,8 @@ class CreateNikPage(ctk.CTkFrame):
         actions = ctk.CTkFrame(self,fg_color=COLORS['surface'],corner_radius=8)
         actions.pack(fill='x',padx=12,pady=4)
         for index,(label,command) in enumerate([('1  Import Excel',self.import_excel),('2  Buat folder',self.create_folders),
-                              ('3  Scan & Extract',self.extract),('4  Review',self.review),('Validasi',self.validate)]):
+                              ('3  Scan & Extract',self.extract),('4  Review',self.review),('Validasi',self.validate),
+                              ('Send to Branch',self.send_to_branch)]):
             factory = primary_button if index==0 else secondary_button
             button = factory(actions,label,command,width=130,height=34)
             button.pack(side='left',padx=3)
@@ -267,10 +317,11 @@ class CreateNikPage(ctk.CTkFrame):
         self.credentials.pack(side='bottom',fill='x',padx=12,pady=6)
         self.details = ctk.CTkTextbox(self,height=48,wrap='word',font=('Segoe UI',11))
         self.details.pack(side='bottom',fill='x',padx=12,pady=4)
-        self.table = DataTable(self,[('nik','NIK',100),('name','Nama',180),('start','Start Date',100),
+        self.table = DataTable(self,[('selected','✓',42),('nik','NIK',100),('name','Nama',180),('start','Start Date',100),
                                     ('job','Jabatan',130),('location','Lokasi',120),('company','Company',90),('status','Status',230)])
         self.table.pack(fill='both',expand=True,padx=12,pady=6)
         self.table.tree.configure(selectmode='extended')
+        self.table.tree.bind('<Button-1>',self.toggle_checked,add='+')
         self.table.tree.bind('<<TreeviewSelect>>',self.selected)
         self.table.tree.bind('<Double-1>',lambda _event:self.review())
         self.refresh()
@@ -281,6 +332,8 @@ class CreateNikPage(ctk.CTkFrame):
         return self.runner.running or self.session.running
 
     def selected_ids(self):
+        if self.checked_ids:
+            return sorted(self.checked_ids)
         return [int(i) for i in self.table.tree.selection()]
 
     def show_details(self,text):
@@ -305,10 +358,29 @@ class CreateNikPage(ctk.CTkFrame):
             return
         self.table.tree.delete(*self.table.tree.get_children())
         for row in visible:
-            self.table.tree.insert('','end',iid=str(row['candidate_id']),values=(row['employee_id'] or '',row['name'],row['start_date'],row['job'],row['location'],row['company'],row['display_status']))
+            cid = int(row['candidate_id'])
+            self.table.tree.insert('','end',iid=str(cid),values=(
+                '[x]' if cid in self.checked_ids else '[ ]',
+                row['employee_id'] or '',row['name'],row['start_date'],row['job'],row['location'],row['company'],row['display_status'],
+            ))
         self.table.tree.selection_set([i for i in selection if self.table.tree.exists(i)])
         self.count_label.configure(text=f'{len(visible)} dari {len(rows)} kandidat')
         self.update_controls()
+
+    def toggle_checked(self, event):
+        """Toggle the checklist column while keeping normal row selection intact."""
+        tree = self.table.tree
+        iid = tree.identify_row(event.y)
+        if not iid or tree.identify_column(event.x) != '#1':
+            return
+        cid = int(iid)
+        if cid in self.checked_ids:
+            self.checked_ids.remove(cid)
+        else:
+            self.checked_ids.add(cid)
+        tree.set(iid, 'selected', '[x]' if cid in self.checked_ids else '[ ]')
+        self.update_controls()
+        return 'break'
 
     def reset_filters(self):
         self.search_var.set('')
@@ -410,6 +482,19 @@ class CreateNikPage(ctk.CTkFrame):
             self.show_details('\n\n'.join(f"{self.workspace.get(cid)['name']}:\n"+'\n'.join(self.workspace.issues(cid) or ['Siap diproses.']) for cid in self.selected_ids()) or 'Pilih kandidat.')
         except OSError as exc:
             self.show_details(f'Folder/dokumen tidak tersedia: {exc}')
+
+    def send_to_branch(self):
+        ids = self.selected_ids()
+        if not ids:
+            messagebox.showinfo('Send to Branch', 'Pilih karyawan melalui kolom checklist atau seleksi baris terlebih dahulu.', parent=self)
+            return
+        try:
+            rows = [self.workspace.get(cid) for cid in ids]
+            subject, body = build_branch_email(rows)
+            open_outlook_draft(subject, body)
+            self.status.configure(text=f'Draft Outlook dibuat untuk {len(rows)} karyawan.')
+        except Exception as exc:
+            messagebox.showerror('Send to Branch', f'Draft email tidak dapat dibuka: {exc}', parent=self)
 
     def start(self,credentials):
         try:

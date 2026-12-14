@@ -3,7 +3,14 @@ import customtkinter as ctk
 
 from psa_automation.create_nik.hires_import import HireImportRow, ImportResult
 from psa_automation.create_nik.models import FIELD_ORDER
-from psa_automation.ui.pages.create_nik_workspace_page import CreateNikPage, CandidateDetail, ReviewDateField, filter_rows
+from psa_automation.ui.pages.create_nik_workspace_page import (
+    BRANCH_EMAIL_SUBJECT,
+    CandidateDetail,
+    CreateNikPage,
+    ReviewDateField,
+    build_branch_email,
+    filter_rows,
+)
 
 
 def test_filters_dates_inclusive_and_empty_creation_date():
@@ -16,6 +23,24 @@ def test_filters_dates_inclusive_and_empty_creation_date():
         filter_rows(rows,date_from='23/12/2026',date_to='20/12/2026')
     with pytest.raises(ValueError):
         filter_rows(rows,date_from='31/02/2026')
+
+
+def test_branch_email_groups_and_compacts_names_per_branch():
+    rows = [
+        {'name': 'Alpha 1', 'employee_id': 'NIK-1', 'location': 'Bandung'},
+        {'name': 'Alpha 2', 'employee_id': 'NIK-2', 'location': 'Bandung'},
+        {'name': 'Alpha 3', 'employee_id': 'NIK-3', 'location': 'Bandung'},
+        {'name': 'Alpha 4', 'employee_id': 'NIK-4', 'location': 'Bandung'},
+        {'name': 'Beta 1', 'employee_id': 'NIK-5', 'location': 'Jakarta'},
+    ]
+    subject, body = build_branch_email(rows)
+    assert subject == BRANCH_EMAIL_SUBJECT
+    assert '- Alpha 1 (NIK: NIK-1)' in body
+    assert '- Alpha 3 (NIK: NIK-3)' in body
+    assert 'Alpha 4' not in body
+    assert '- dan 1 karyawan lainnya' in body
+    assert 'Cabang: Jakarta' in body
+    assert 'To:' not in body and 'Cc:' not in body and 'Bcc:' not in body
 
 
 @pytest.fixture(scope='module')
