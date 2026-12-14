@@ -62,7 +62,7 @@ class InteractiveCropDialog(ctk.CTkToplevel):
         self._drag_mode: str | None = None
         self._drag_start: tuple[float, float, tuple[float, float, float, float]] | None = None
         self._redraw_after: str | None = None
-        self.title("IDCraft Studio — Interactive Crop 3:4")
+        self.title("IDCraft Studio — Interactive Crop Foto ID")
         # CustomTkinter's geometry values are logical units while Tk reports
         # the screen in physical pixels. Convert first so high-DPI scaling
         # cannot enlarge the dialog (and its footer) beyond the work area.
@@ -80,7 +80,7 @@ class InteractiveCropDialog(ctk.CTkToplevel):
 
         PageHeader(
             self,
-            "INTERACTIVE CROP 3:4",
+            "INTERACTIVE CROP FOTO ID",
             "Geser bingkai atau tarik handle sudut; rasio selalu terkunci",
             compact=True,
         ).pack(fill="x", padx=SPACING["md"], pady=(SPACING["sm"], 4))
@@ -297,6 +297,14 @@ class ManualPhotoEditor(ctk.CTkToplevel):
         self.service, self.record_id, self.on_saved = service, record_id, on_saved
         self.record = service.repository.get(record_id)
         self.adjustment = replace(self.record.adjustment)
+        if self.adjustment.crop_box:
+            # Migrate older saved 3:4 selections when the editor is opened so
+            # their preview uses the current output aspect without padding.
+            self.adjustment.crop_box = coerce_fixed_crop(
+                self.adjustment.crop_box,
+                self.record.original_width,
+                self.record.original_height,
+            )
         self.config = replace(self.record.processing_config)
         self.title(f"IDCraft Studio — Manual Photo Editor — {self.record.emplid}")
         # Keep the complete editor visible while avoiding an oversized modal on
@@ -354,7 +362,7 @@ class ManualPhotoEditor(ctk.CTkToplevel):
         ctk.CTkLabel(actions, text="BACKGROUND", font=(FONT_FAMILY, 9, "bold"), text_color=COLORS["muted"]).pack(side="left")
         ctk.CTkEntry(actions, textvariable=self.background_var, width=105).pack(side="left", padx=5)
         secondary_button(actions, "APPLY", self._schedule_preview, width=60).pack(side="left")
-        secondary_button(actions, "CROP 3:4", self._open_crop, width=82).pack(side="left", padx=(5, 0))
+        secondary_button(actions, "CROP FOTO ID", self._open_crop, width=100).pack(side="left", padx=(5, 0))
         secondary_button(actions, "REPLACE PHOTO", self._replace_photo, width=112).pack(side="left", padx=5)
         secondary_button(actions, "RESET", self._reset, width=70).pack(side="right", padx=5)
         primary_button(actions, "SAVE ADJUSTMENT", self._save, width=140).pack(side="right")

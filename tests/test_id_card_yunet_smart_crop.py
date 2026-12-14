@@ -213,17 +213,17 @@ def test_face_cache_reuse_manual_preservation_and_explicit_reapply(tmp_path: Pat
     assert service.repository.get(record_id).adjustment.manual_override is False
 
 
-def test_interactive_crop_helpers_keep_three_by_four_pixel_ratio() -> None:
+def test_interactive_crop_helpers_keep_output_photo_ratio() -> None:
     for width, height in ((1200, 800), (800, 1200), (640, 640)):
         crop = largest_fixed_crop(width, height)
         left, top, right, bottom = crop
         assert 0 <= left < right <= 1 and 0 <= top < bottom <= 1
-        assert abs(((right - left) * width) / ((bottom - top) * height) - .75) < 1e-9
+        assert abs(((right - left) * width) / ((bottom - top) * height) - ID_PHOTO_PIXEL_SIZE[0] / ID_PHOTO_PIXEL_SIZE[1]) < 1e-9
 
     coerced = coerce_fixed_crop((-.2, .1, .9, 1.2), 1200, 800)
     left, top, right, bottom = coerced
     assert 0 <= left < right <= 1 and 0 <= top < bottom <= 1
-    assert abs(((right - left) * 1200) / ((bottom - top) * 800) - .75) < 1e-9
+    assert abs(((right - left) * 1200) / ((bottom - top) * 800) - ID_PHOTO_PIXEL_SIZE[0] / ID_PHOTO_PIXEL_SIZE[1]) < 1e-9
 
 
 def test_manual_crop_uses_selected_source_area_directly() -> None:
@@ -266,10 +266,30 @@ def test_manual_crop_does_not_trim_edges_of_selected_area() -> None:
         adjustment,
     )
 
-    # The bright stripe is inside the selected 3:4 area. It must remain visible
-    # after rendering instead of being removed by a second cover-crop to 254:352.
+    # The bright stripe is inside the selected photo area. It must remain
+    # visible instead of being removed by a second cover-crop.
     red, green, blue, _alpha = rendered.getpixel((250, 176))
     assert red > 200 and green > 200 and blue > 200
+
+
+def test_manual_crop_fills_output_canvas_without_vertical_padding() -> None:
+    source = Image.new("RGB", (400, 400), "#4A90E2")
+    alpha = Image.new("L", source.size, 255)
+    adjustment = PhotoAdjustment(
+        crop_box=largest_fixed_crop(*source.size),
+        manual_override=True,
+    )
+
+    rendered, _status, _notes = PhotoRenderer().render(
+        source,
+        alpha,
+        PhotoProcessingConfig(background="TRANSPARENT"),
+        adjustment,
+    )
+
+    alpha_box = rendered.getchannel("A").getbbox()
+    assert alpha_box is not None
+    assert alpha_box[1] == 0 and alpha_box[3] == ID_PHOTO_PIXEL_SIZE[1]
 
 
 def test_manual_crop_preview_and_save_do_not_repeat_ai_inference(tmp_path: Path) -> None:

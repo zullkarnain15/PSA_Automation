@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+from psa_automation.id_card.models import ID_PHOTO_HEIGHT_PX, ID_PHOTO_WIDTH_PX
 
-CROP_ASPECT_RATIO = 3 / 4
+# Keep the interactive crop identical to the final processed-photo canvas.
+# Using a generic 3:4 crop leaves a small vertical padding strip in the
+# 254x352 output, which is visible as extra background below the subject.
+CROP_ASPECT_RATIO = ID_PHOTO_WIDTH_PX / ID_PHOTO_HEIGHT_PX
 
 
 def largest_fixed_crop(
