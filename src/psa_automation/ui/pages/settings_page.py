@@ -11,9 +11,11 @@ from PIL import Image
 from psa_automation.create_nik.photo import copy_photo, default_photo
 
 from psa_automation.settings import AppSettings, SettingsService
+from psa_automation.update_service import ApplicationUpdateService
 
 from ..theme import COLORS, FONT_FAMILY, RADIUS, SPACING
 from ..widgets import PageHeader, primary_button, secondary_button
+from .update_panel import ApplicationUpdatePanel
 
 
 class SettingsPage(ctk.CTkFrame):
@@ -39,6 +41,9 @@ class SettingsPage(ctk.CTkFrame):
         *,
         workspace_root: Path | None = None,
         on_workspace_changed: Callable[[Path], Path] | None = None,
+        update_service: ApplicationUpdateService | None = None,
+        has_active_jobs: Callable[[], bool] | None = None,
+        on_install_update: Callable[[Path], None] | None = None,
     ) -> None:
         super().__init__(parent, fg_color=COLORS["background"])
         self.service = service
@@ -71,8 +76,13 @@ class SettingsPage(ctk.CTkFrame):
         )
         self.workspace_help.grid(row=2, column=0, columnspan=2, sticky="w", padx=SPACING["md"], pady=(0, 9))
         workspace.grid_columnconfigure(0, weight=1)
-        body = ctk.CTkScrollableFrame(self, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
-        body.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, 12))
+        self.tabs = ctk.CTkTabview(self, fg_color=COLORS["background"], segmented_button_fg_color=COLORS["navy"],
+                                   segmented_button_selected_color=COLORS["blue"], segmented_button_selected_hover_color=COLORS["blue_hover"])
+        self.tabs.pack(fill="both", expand=True, padx=SPACING["lg"], pady=(0, 12))
+        general_tab = self.tabs.add("GENERAL")
+        update_tab = self.tabs.add("APPLICATION UPDATE")
+        body = ctk.CTkScrollableFrame(general_tab, fg_color=COLORS["surface"], border_width=1, border_color=COLORS["border"], corner_radius=RADIUS["md"])
+        body.pack(fill="both", expand=True)
         body.grid_columnconfigure(1, weight=1)
         self.variables: dict[str, ctk.Variable] = {}
         for row, (key, label, kind) in enumerate(self.FIELD_SPECS):
@@ -100,14 +110,24 @@ class SettingsPage(ctk.CTkFrame):
             switch = ctk.CTkSwitch(body, text=label, variable=var, progress_color=COLORS["blue"], text_color=COLORS["text"], font=(FONT_FAMILY, 11))
             switch.grid(row=toggles_row + offset, column=1, sticky="w", padx=8, pady=8)
             var.trace_add("write", self._mark_dirty)
-        footer = ctk.CTkFrame(self, fg_color="transparent")
-        footer.pack(fill="x", padx=SPACING["lg"], pady=(0, SPACING["lg"]))
+        footer = ctk.CTkFrame(general_tab, fg_color="transparent")
+        footer.pack(fill="x", pady=(10, 0))
         self.dirty_label = ctk.CTkLabel(footer, text="Tersimpan", text_color=COLORS["success"], font=(FONT_FAMILY, 11, "bold"))
         self.dirty_label.pack(side="left")
         primary_button(footer, "SIMPAN", self.save, width=120).pack(side="right")
         secondary_button(footer, "RESET DEFAULT", self.reset, width=140).pack(side="right", padx=8)
+        self.update_panel = ApplicationUpdatePanel(
+            update_tab,
+            update_service or ApplicationUpdateService(Path.cwd(), workspace_root or Path.cwd()),
+            has_active_jobs or (lambda: False),
+            on_install_update or (lambda _package: None),
+        )
+        self.update_panel.pack(fill="both", expand=True)
         self._loading = False
         self.load()
+
+    def refresh(self) -> None:
+        self.update_panel.refresh()
 
     def _mark_dirty(self, *_args: Any) -> None:
         if not getattr(self, "_loading", True):

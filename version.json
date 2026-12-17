@@ -1,6 +1,6 @@
 {
-  "application_version": "0.1.0",
-  "build_version": "0.1.0",
+  "application_version": "1.0.0-rc.1",
+  "build_version": "1.0.0-rc.1",
   "database_schema_version": 14,
   "dependency_compatibility": {
     "requirements_file": "requirements.txt",
@@ -33,5 +33,5 @@
       "lazy_load": true
     }
   },
-  "release_channel": "unreleased"
+  "release_channel": "pilot"
 }

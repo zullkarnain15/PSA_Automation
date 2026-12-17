@@ -40,6 +40,7 @@ winrt-runtime==4.2.1
 winrt-Windows.Media.Ocr==4!10.0.28000.2957
 winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
 winrt-Windows.Storage==4!10.0.28000.2957
+cryptography>=44,<47          packaging>=24,<27
 ```
 
 The source also contains an optional `paddleocr` adapter, but `paddleocr` is not a declared dependency and is not a release asset. The Windows OCR fallback uses the declared WinRT packages; OpenCV and ONNX Runtime are imported on demand.
@@ -60,7 +61,7 @@ Replace only a validated external component, such as a model file plus its regis
 
 ## Release workflow
 
-`AUDIT → VALIDATE → TEST → BUILD → FROZEN EXE TEST → MIGRATION TEST → PACKAGE VALIDATION → RELEASE APPROVAL`
+`AUDIT -> VALIDATE -> TEST -> BUILD -> FROZEN EXE TEST -> MIGRATION TEST -> PACKAGE VALIDATION -> RELEASE APPROVAL`
 
 ### 1. AUDIT
 
@@ -91,23 +92,20 @@ The mandatory suite includes all tests under `tests/`, especially `test_create_n
 
 Build only in a new staging directory. The repository currently has no lockfile; the version ranges in `requirements.txt` and `requirements-build.txt` are therefore compatibility constraints, not a byte-for-byte dependency lock. Record `pip freeze` with the candidate.
 
+The canonical packaging orchestrator is `tools/build_onedir.py`. It refuses to reuse an existing staging directory, records `build-environment.json` and `pip-freeze.txt`, invokes PyInstaller Onedir, runs the portable assembler, generates `package-validation.json` and `package-manifest.json`, and writes `build-report.json`.
+
 ```powershell
-$py = (Resolve-Path '.\.venv\Scripts\python.exe').Path
-$stage = Join-Path $PWD 'build\release-0.1.0-staging'
+$py = (Resolve-Path '.\build\sprint2-build-env-<unique-stamp>\Scripts\python.exe').Path
+$updaterStage = Join-Path $PWD ("build\sprint3-updater-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$stage = Join-Path $PWD ("build\sprint3-onedir-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+if (Test-Path -LiteralPath $updaterStage) { throw "Refusing to reuse existing staging directory: $updaterStage" }
 if (Test-Path -LiteralPath $stage) { throw "Refusing to reuse staging directory: $stage" }
-New-Item -ItemType Directory -Path $stage | Out-Null
 & $py -m pip install -r requirements-build.txt
-& $py -m PyInstaller --clean --noconfirm `
-  --distpath (Join-Path $stage 'pyinstaller-dist') `
-  --workpath (Join-Path $stage 'pyinstaller-work') `
-  PSA_Automation.spec
-& $py tools\prepare_portable_distribution.py `
-  --distribution (Join-Path $stage 'pyinstaller-dist\PSA_Automation') `
-  --destination (Join-Path $stage 'PSA_Automation') `
-  --report (Join-Path $stage 'package-report.json')
+& $py -m PyInstaller --clean --noconfirm --distpath (Join-Path $updaterStage 'dist') --workpath (Join-Path $updaterStage 'work') PSA_Updater.spec
+& $py tools\build_onedir.py --stage $stage --updater-executable (Join-Path $updaterStage 'dist\PSA_Updater.exe')
 ```
 
-The spec must continue to use `COLLECT`/Onedir and must not include `.onnx` files. `assets/branding`, `assets/icons`, and `assets/create_nik` are bundled UI resources. Models and templates remain external beside `PSA_Automation.exe`.
+The spec must continue to use `COLLECT`/Onedir. Production MODNet/YuNet `.onnx` files remain external beside `PSA_Automation.exe`; RapidOCR's three declared local OCR models are packaged under `_internal/rapidocr/models` because the existing RapidOCR adapter resolves its default model directory from that package. `assets/branding`, `assets/icons`, and `assets/create_nik` are present both in the PyInstaller runtime tree and in the portable application resource contract. Templates remain external beside `PSA_Automation.exe`.
 
 OCR, OpenCV, NumPy, ONNX Runtime, and model sessions remain lazy-loaded at the existing code boundaries. `paddleocr` is an optional source adapter and is not declared in the current requirements; do not invent or silently add it to a release. The frozen package must still pass the installed/fallback OCR paths and IDCraft model self-test.
 
@@ -122,6 +120,8 @@ if ($LASTEXITCODE -ne 0) { throw "Frozen self-test failed: $LASTEXITCODE" }
 ```
 
 The report must be `PASS`, show `frozen: true`, load the external model registry, validate both production models, and import the required runtime dependencies. Launch the UI as a non-admin and verify workspace selection, restart, and reuse of an existing workspace. Verify installed Edge is detected without installing a browser. In IDCraft Studio, verify both direct Windows Print Spooler output and the existing PDF menu; neither path may require administrator rights when the printer is already installed.
+
+For Sprint 2 packaging validation, also verify that RapidOCR and Windows OCR can initialize from local package resources, that no OCR model download is attempted, and that the package contains no Playwright browser executable. A Playwright `node.exe` driver is allowed; Chromium, Firefox, WebKit, and browser profile directories are not.
 
 ### 6. MIGRATION TEST
 
@@ -152,10 +152,13 @@ models/id_card/yunet_model_info.json
 models/id_card/LICENSE.apache-2.0.txt
 models/id_card/YUNET_LICENSE.txt
 models/id_card/NOTICE.txt
+_internal/rapidocr/models/ch_ppocr_mobile_v2.0_cls_mobile.onnx
+_internal/rapidocr/models/PP-OCRv6_det_small.onnx
+_internal/rapidocr/models/PP-OCRv6_rec_small.onnx
 templates/
 ```
 
-Check that every required path exists, the EXE is runnable, the model sizes and SHA-256 values match the registry, the package contains no user data/credentials/browser profiles/logs/development caches, and no unexpected `.onnx` file is present. Generate a file-hash manifest and retain it with the candidate. A missing or extra required resource is a blocker.
+Check that every required path exists, the EXE is runnable, the production model sizes and SHA-256 values match the registry, the package contains no user data/credentials/browser profiles/logs/development caches, and no unexpected `.onnx` file is present beyond the two production models and three declared RapidOCR local models. Generate a file-hash manifest and retain it with the candidate. A missing or extra required resource is a blocker.
 
 ### 8. RELEASE APPROVAL
 
@@ -178,3 +181,50 @@ For rollback, stop the candidate, preserve its logs and diagnostics, restore the
 - Dependency requirements are range-based and not lock-pinned. Reproducible releases require recording the resolved environment; adding a lockfile is future work.
 - Microsoft Edge version is not pinned; the target must have a supported installed Edge channel. No browser bundle is permitted.
 - Existing `dist` and `build` contents are historical/local artifacts. They are not release inputs and must not be overwritten.
+
+## Offline update design standard (Sprint 3 implementation)
+
+`PSA_Updater.exe` is a separate lightweight frozen executable. The main application launches it after the selected ZIP passes validation, then exits cleanly before files are replaced. On Windows the updater hands off to a copy in `%TEMP%`, waits for the original updater process to release its file lock, and performs the transaction from the temporary working directory.
+
+The existing Settings surface must retain all current functionality and gain an `APPLICATION UPDATE` tab. The tab must show the installed version, the selected local ZIP package version, release notes, validation result, installation progress, and update history. `Update Available` may be shown only after a selected ZIP has passed validation.
+
+The only update source is a user-selected local ZIP package. There is no internet source, update server, shared-folder source, automatic online check, runtime download, or bundled browser download. A package manifest identifies the release type (`Full Release`, `Application Update`, or `Component Update`), application/build/schema/component versions, compatibility constraints, file hashes, release notes, and authenticity material. The updater validates the manifest, every ZIP payload hash, Ed25519 signature against `src/psa_automation/trusted_update_public_key.pem`, compatibility, package contents, writable paths, free disk space, and downgrade policy before installation. The private signing key is an external release-operator secret and must never be bundled or committed. `tools/generate_update_package.py` creates all three package types by comparing manifests and writes an obsolete-file list.
+
+The updater must block incompatible packages, unintended downgrades, active jobs, and packages that would touch the User Workspace. It must back up the current application and complete workspace as appropriate, stage the candidate in a new directory, install and verify it, preserve the User Workspace, run only compatible database migrations, roll back on failure, retain evidence, and restart the application automatically after success. Database migration backup and rollback must cover the database and SQLite `-wal`/`-shm` sidecars. No manual file replacement is allowed after the initial Onedir migration.
+
+The updater must never replace or delete the User Workspace. It preserves the selected workspace, database, settings, logs, reports, history, templates, screenshots, output, cache, credentials managed by the credential provider, and other operational data according to the application workspace contract. It records update history under `workspace\config\update_history.json`, retains application/workspace backups and failed candidates, and starts the application again only after startup verification passes. RapidOCR remains the documented exception: its three local models stay under `_internal/rapidocr/models` because the existing adapter resolves that package-local directory; MODNet FP32 and YuNet FP32 remain external.
+
+### Package and signing procedure
+
+1. Build and validate a new Onedir application and independent updater in a new staging directory.
+2. Keep the Ed25519 private key outside the repository and outside the application directory.
+3. Generate a package from a clean application directory:
+
+```powershell
+& $py tools\generate_update_package.py --source $candidate --baseline $baseline --destination $outZip --private-key $privateKey --package-type 'Application Update' --release-notes 'Verified release notes'
+```
+
+4. Inspect the manifest, signature verification, file hashes, obsolete list, and package contents. Never include workspace directories, credentials, databases, logs, reports, caches, or development files.
+5. Test the ZIP on a disposable Onedir installation before approval. The user-facing Settings tab is the only package selection entry point; there is no online check or runtime download.
+
+### Update and recovery procedure
+
+The updater blocks active jobs, incompatible bases, duplicate/downgrade targets, invalid signatures/hashes, corrupt ZIPs, traversal/absolute/symlink paths, insufficient disk space, unwritable application directories, and any manifest path under the User Workspace. It copies the complete workspace and application directory to unique backup paths, extracts to staging, applies the signed file set to a candidate directory, removes only signed obsolete application paths, verifies the candidate, atomically swaps directories, and runs frozen startup verification. Any failure restores the previous directory, retains failed evidence, writes `FAILED` history, and does not start the candidate. Database migrations must use the application’s existing migration backups and compatible rollback semantics; no schema change was introduced by Sprint 3.
+## Sprint 4 remediation validation status — 2026-12-17
+
+The remediation candidate is `build/sprint4-remediation-onedir-20261217-203000/PSA_Automation`. The application and build versions remain `0.1.0`; no production version was changed and nothing was deployed.
+
+The active-job false positive was fixed by checking explicit live worker state rather than stale UI flags or pending/history state. The Playwright fixture was isolated per test. Full `pytest -q` completed successfully three consecutive times. Actual migration-history fixtures passed for main schema 13→14 and Create NIK schema 5→6, including backup and rollback-copy checks.
+
+The new frozen candidate passed package validation, CPU model self-test, and disposable updater tests for Application Update, Component Update, Full Release, obsolete-file removal, restart/startup verification, and Update History. Measured distribution: 2,712 files / 556,893,599 bytes; main EXE 13,848,989 bytes; updater 17,853,365 bytes; external models 26,121,229 bytes.
+
+Release rule remains **BLOCKED**. Clean Windows without Python, complete manual UAT, Windows fault injection, final production signing, and full legacy executable migration evidence remain mandatory before approval. See `docs/RELEASE_VALIDATION_REPORT.md` and `docs/PRODUCTION_UAT_CHECKLIST.md`.
+## Prosedur kandidat pilot dan promosi
+
+Gunakan environment dengan versi yang tercatat di pip-freeze.txt milik baseline. Build kedua spec dari root repositori ke staging baru. Resource ProductVersion dan FileVersion pada kedua EXE berasal dari version.json. Sinkronkan juga versi modul Python dan changelog. Periksa nilai resource dengan Get-Item sebelum menandatangani paket.
+
+Untuk pilot gunakan tools/assemble_pilot.py dengan --candidate (Onedir hasil build), --baseline (Onedir terpasang), --destination (folder rilis baru) dan --pilot-key (path ke kunci khusus pilot). Tool membuat tiga ZIP, memverifikasi signature, keanggotaan, ukuran dan hash seluruh payload, lalu menulis SHA256SUMS.txt. Full Release dapat diekstrak pada instalasi awal. Application Update memerlukan base app/build persis sesuai manifest. Component Update dengan versi aplikasi sama dapat memasang ulang model yang telah disetujui. Jalankan simulasi dari Settings pada salinan instalasi.
+
+Jika updater terhenti setelah pertukaran direktori, cocokkan ID transaksi folder previous dan backup sebelum pemulihan manual. Langkah untuk operator ada di docs/USER_INSTALLATION_GUIDE.md. Simpan bukti startup dan pemeriksaan database setelah pemulihan.
+
+Untuk produksi, masukkan public key produksi resmi ke build aplikasi dan updater sebelum membuat paket. Verifikasi fingerprint dengan pemegang kunci. Kunci privat dikelola penandatangan di luar repositori. Versi 1.0.0 dan distribusi produksi memerlukan semua gate PASS serta persetujuan akhir pengguna.

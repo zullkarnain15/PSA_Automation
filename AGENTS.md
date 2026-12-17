@@ -11,3 +11,4 @@
 - Read `RELEASE_GUIDE.md` before any build, packaging, version bump, update, or production release.
 - Never release if any mandatory validation or test fails.
 - Packaging tasks must not change business logic.
+- Documentation-only audits do not authorize an EXE build, packaging, update, or deployment.

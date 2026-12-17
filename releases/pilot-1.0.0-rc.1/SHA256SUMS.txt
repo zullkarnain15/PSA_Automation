@@ -1,0 +1,3 @@
+843572c62ff625dca0175a088539e8e63ffe3a30d17fbfbb4eb2cd9fb133a9a2  Application-Update-1.0.0-rc.1.zip
+7c493cd0ea05386e9deb7e06e47907d14c60273f23f16a5ef831a9e08563cee8  Component-Update-1.0.0-rc.1.zip
+e2b807e225b67512bba89c989ca07418afd59ae33c043ab88432028fca6e5385  Full-Release-1.0.0-rc.1.zip

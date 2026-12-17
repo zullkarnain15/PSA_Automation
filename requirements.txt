@@ -14,4 +14,6 @@ winrt-runtime==4.2.1
 winrt-Windows.Media.Ocr==4!10.0.28000.2957
 winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
 winrt-Windows.Storage==4!10.0.28000.2957
+cryptography>=44,<47
+packaging>=24,<27
 

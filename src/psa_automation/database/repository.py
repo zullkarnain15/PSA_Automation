@@ -83,6 +83,22 @@ class Database:
             connection.close()
 
     def migrate(self) -> None:
+        if self.path.exists():
+            with sqlite3.connect(self.path) as source:
+                has_schema = source.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='schema_version'"
+                ).fetchone()
+                applied = (
+                    {int(row[0]) for row in source.execute("SELECT version FROM schema_version")}
+                    if has_schema
+                    else set()
+                )
+                if any(version not in applied for version, _ in MIGRATIONS):
+                    backup = self.path.with_name(
+                        self.path.name + datetime.now().strftime(".backup-%Y%m%d-%H%M%S-%f")
+                    )
+                    with sqlite3.connect(backup) as target:
+                        source.backup(target)
         with self.transaction() as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"

@@ -54,8 +54,10 @@ def assemble(distribution: Path, destination: Path, *, replace_resources: bool) 
         (ROOT / "version.json", destination / "version.json"),
         (registry_source, destination / "models" / "model_registry.json"),
         (ROOT / "models" / "id_card" / "model_info.json", destination / "models" / "id_card" / "model_info.json"),
+        (ROOT / "models" / "id_card" / "yunet_model_info.json", destination / "models" / "id_card" / "yunet_model_info.json"),
         (ROOT / "models" / "id_card" / "NOTICE.txt", destination / "models" / "id_card" / "NOTICE.txt"),
         (ROOT / "models" / "id_card" / "LICENSE.apache-2.0.txt", destination / "models" / "id_card" / "LICENSE.apache-2.0.txt"),
+        (ROOT / "models" / "id_card" / "YUNET_LICENSE.txt", destination / "models" / "id_card" / "YUNET_LICENSE.txt"),
     ]
     for model in registry["models"]:
         source = ROOT / "models" / model["relative_model_path"]
@@ -69,6 +71,14 @@ def assemble(distribution: Path, destination: Path, *, replace_resources: bool) 
         )
         for source, target in resources
     }
+    for asset_name in ("branding", "icons", "create_nik"):
+        source = ROOT / "assets" / asset_name
+        target = destination / "assets" / asset_name
+        if target.exists() and not replace_resources:
+            actions[str(target.relative_to(destination))] = "preserved"
+        else:
+            shutil.copytree(source, target, dirs_exist_ok=True, copy_function=shutil.copy2)
+            actions[str(target.relative_to(destination))] = "copied"
     template_source = ROOT / "templates"
     if template_source.is_dir():
         shutil.copytree(

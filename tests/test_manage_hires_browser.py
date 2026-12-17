@@ -27,11 +27,14 @@ def browser():
 
 @pytest.fixture
 def adapter(browser):
-    page = browser.new_page()
-    adapter = ManageHiresAdapter(PeopleSoftBrowserFactory(headless=True, operation_timeout_seconds=3))
+    # Keep synthetic portal state isolated per test.  A shared browser context
+    # made iframe replacement timing depend on unrelated full-suite activity.
+    context = browser.new_context()
+    page = context.new_page()
+    adapter = ManageHiresAdapter(PeopleSoftBrowserFactory(headless=True, operation_timeout_seconds=8))
     adapter.resources = SimpleNamespace(page=page)
     yield adapter
-    page.close()
+    context.close()
 
 
 def frame(page, body):

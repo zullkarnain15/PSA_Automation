@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import messagebox
+import sys
 from pathlib import Path
 from typing import Any, Callable
 
@@ -9,6 +11,7 @@ from PIL import Image
 
 from psa_automation.database import Database
 from psa_automation.settings import SettingsService
+from psa_automation.update_service import ApplicationUpdateService
 
 from .pages import BPJSDataIDNPage, BPJSKesehatanPage, CreateNikPage, DashboardPage, HistoryPage, IdCardGeneratorPage, SettingsPage, UploadDocumentPage
 from .theme import COLORS, FONT_FAMILY, SPACING
@@ -73,9 +76,12 @@ class MainWindow(ctk.CTk):
         *,
         workspace_root: Path | None = None,
         on_workspace_changed: Callable[[Path], Path] | None = None,
+        update_service: ApplicationUpdateService | None = None,
     ) -> None:
         super().__init__(fg_color=COLORS["background"])
         self.database, self.settings_service = database, settings_service
+        application_dir = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[3]
+        self.update_service = update_service or ApplicationUpdateService(application_dir, workspace_root or Path.cwd())
         self.title("PSA AUTOMATION")
         icon_path = logo_path.with_suffix(".ico")
         if icon_path.is_file():
@@ -109,9 +115,76 @@ class MainWindow(ctk.CTk):
                 settings_service,
                 workspace_root=workspace_root,
                 on_workspace_changed=on_workspace_changed,
+                update_service=self.update_service,
+                has_active_jobs=self.has_active_jobs,
+                on_install_update=self.start_update,
             ),
         }
         self.show_page("DASHBOARD")
+
+    @staticmethod
+    def _worker_running(worker: object | None) -> bool:
+        """Return true only for a worker whose running flag is explicitly true.
+
+        UI ``busy`` methods/properties and persisted status flags are deliberately
+        excluded.  They can describe pending rows, stale status, or a dialog that
+        is open but has no live background thread.
+        """
+        if worker is None:
+            return False
+        try:
+            state = getattr(worker, "running", False)
+            if callable(state):
+                state = state()
+            return state is True
+        except (AttributeError, RuntimeError, TypeError):
+            return False
+
+    def active_job_reasons(self) -> tuple[str, ...]:
+        """Return live background workers that must block an application update."""
+        reasons: list[str] = []
+        for page_name, page in getattr(self, "pages", {}).items():
+            for attr in ("runner", "task_runner", "session", "upload_session", "import_runner"):
+                try:
+                    if self._worker_running(getattr(page, attr, None)):
+                        reasons.append(f"{page_name}.{attr}")
+                except (AttributeError, RuntimeError):
+                    continue
+
+            # Manage Hires is a separate toplevel when opened from the legacy
+            # Create NIK page.  The current workspace page points hires_dialog at
+            # itself for close integration; do not recurse into that alias.
+            try:
+                dialog = getattr(page, "hires_dialog", None)
+                if dialog is not None and dialog is not page:
+                    for attr in ("session", "import_runner"):
+                        if self._worker_running(getattr(dialog, attr, None)):
+                            reasons.append(f"{page_name}.hires_dialog.{attr}")
+            except (AttributeError, RuntimeError):
+                pass
+
+            # PDF splitting is a child dialog of Upload Document and owns its
+            # own TaskRunner while the dialog is open.
+            try:
+                pdf_dialog = getattr(page, "pdf_split_dialog", None)
+                if pdf_dialog is not None and self._worker_running(getattr(pdf_dialog, "runner", None)):
+                    reasons.append(f"{page_name}.pdf_split_dialog.runner")
+            except (AttributeError, RuntimeError):
+                pass
+        return tuple(reasons)
+
+    def has_active_jobs(self) -> bool:
+        """Return true only when a known background worker thread is alive."""
+        return bool(self.active_job_reasons())
+
+    def start_update(self, package_path: Path) -> None:
+        reasons = self.active_job_reasons()
+        if reasons:
+            raise RuntimeError(
+                "Pekerjaan aktif masih berjalan: " + ", ".join(reasons) + ". Update diblokir."
+            )
+        self.update_service.launch_updater(package_path, has_active_jobs=self.has_active_jobs)
+        self.after(100, self.destroy)
 
     def _build_header(self, logo_path: Path) -> None:
         header = ctk.CTkFrame(self, height=60, corner_radius=0, fg_color=COLORS["navy"])
